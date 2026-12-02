@@ -1,0 +1,196 @@
+/* ---------- Subscriptions page filters ---------- */
+
+html[data-ownfeed-hideshorts] ytd-browse[page-subtype="subscriptions"] [data-ownfeed-kind="shorts"],
+html[data-ownfeed-hidelive] ytd-browse[page-subtype="subscriptions"] [data-ownfeed-kind="live"],
+html[data-ownfeed-hideupcoming] ytd-browse[page-subtype="subscriptions"] [data-ownfeed-kind="upcoming"],
+html[data-ownfeed-hidereplays] ytd-browse[page-subtype="subscriptions"] [data-ownfeed-kind="replay"],
+html[data-ownfeed-hiderecommended] ytd-browse[page-subtype="subscriptions"] [data-ownfeed-kind="shelf"] {
+  display: none !important;
+}
+
+/* ---------- Quick Watch Later button ---------- */
+/* Styled after YouTube's own thumbnail hover buttons. */
+
+.ownfeed-wl-wrap {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  pointer-events: none;
+}
+.ownfeed-wl-btn {
+  --ownfeed-bg: rgba(0, 0, 0, 0.6);
+  --ownfeed-radius: 4px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ownfeed-radius);
+  background: var(--ownfeed-bg);
+  color: #fff;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity 0.1s;
+}
+.ownfeed-wl-btn[hidden] { display: none !important; }
+.ownfeed-host:hover .ownfeed-wl-btn,
+ytd-video-preview .ownfeed-wl-btn,
+.ownfeed-wl-btn[data-state="busy"],
+.ownfeed-wl-btn:focus-visible { opacity: 1; }
+.ownfeed-wl-btn.ownfeed-in-native { margin-bottom: 4px; }
+.ownfeed-wl-btn svg { width: 20px; height: 20px; fill: currentColor; }
+.ownfeed-wl-btn:hover { background: rgba(0, 0, 0, 0.8); border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.ownfeed-wl-label {
+  position: absolute;
+  top: 0;
+  right: 100%;
+  display: none;
+  height: 100%;
+  align-items: center;
+  padding: 0 8px;
+  border-radius: var(--ownfeed-radius) 0 0 var(--ownfeed-radius);
+  background: rgba(0, 0, 0, 0.8);
+  color: #fff;
+  font: 500 12px/1 Roboto, Arial, sans-serif;
+  white-space: nowrap;
+}
+.ownfeed-wl-btn:hover .ownfeed-wl-label { display: flex; }
+.ownfeed-wl-btn[data-state="error"] { background: #cc0000; }
+.ownfeed-wl-btn[data-state="busy"] svg { animation: ownfeed-spin 0.8s linear infinite; }
+@keyframes ownfeed-spin { to { transform: rotate(360deg); } }
+
+/* ---------- Toast ---------- */
+
+.ownfeed-toast {
+  position: fixed;
+  left: 24px;
+  bottom: 24px;
+  z-index: 10000;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: #212121;
+  color: #fff;
+  font: 400 14px/1.3 Roboto, Arial, sans-serif;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.2s, transform 0.2s;
+  pointer-events: none;
+}
+.ownfeed-toast.ownfeed-show { opacity: 1; transform: none; }
+
+/* ---------- Watch Later bulk removal ---------- */
+
+.ownfeed-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  cursor: pointer;
+}
+.ownfeed-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: #065fd4;
+}
+ytd-playlist-video-renderer[data-ownfeed-selected] {
+  background: rgba(6, 95, 212, 0.15) !important;
+  border-radius: 8px;
+}
+ytd-playlist-video-renderer[data-ownfeed-removed],
+ytd-playlist-panel-video-renderer[data-ownfeed-removed] { display: none !important; }
+
+.ownfeed-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  z-index: 10000;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 16px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: #212121;
+  color: #fff;
+  font: 500 14px/1 Roboto, Arial, sans-serif;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+}
+.ownfeed-bar.ownfeed-show { display: flex; }
+.ownfeed-bar .ownfeed-count { min-width: 92px; margin-right: 4px; }
+.ownfeed-bar button {
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: #3f3f3f;
+  color: #fff;
+  font: 500 13px/1 Roboto, Arial, sans-serif;
+  cursor: pointer;
+}
+.ownfeed-bar button:hover:not(:disabled) { background: #575757; }
+.ownfeed-bar button:disabled { opacity: 0.45; cursor: default; }
+.ownfeed-bar button.ownfeed-danger { background: #cc0000; }
+.ownfeed-bar button.ownfeed-danger:hover:not(:disabled) { background: #e01e1e; }
+.ownfeed-bar button.ownfeed-confirm { background: #ff4e45; }
+
+/* Settings switched off: hide our additions. */
+html:not([data-ownfeed-bulkremove]) .ownfeed-check,
+html:not([data-ownfeed-bulkremove]) .ownfeed-bar { display: none !important; }
+html:not([data-ownfeed-quickwatchlater]) .ownfeed-wl-btn { display: none !important; }
+
+/* While Ownfeed drives YouTube's own menu, keep the menu invisible. */
+html[data-ownfeed-silent] tp-yt-iron-dropdown,
+html[data-ownfeed-silent] ytd-popup-container > *:not(tp-yt-paper-toast):not(yt-notification-action-renderer) {
+  opacity: 0 !important;
+}
+
+/* ---------- Bin button on Watch Later items ---------- */
+
+.ownfeed-bin {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--yt-spec-text-primary, #f1f1f1);
+  cursor: pointer;
+}
+.ownfeed-bin svg { width: 24px; height: 24px; fill: currentColor; }
+.ownfeed-bin:hover { background: var(--yt-spec-10-percent-layer, rgba(255, 255, 255, 0.1)); }
+.ownfeed-bin[data-state="busy"] svg { animation: ownfeed-spin 0.8s linear infinite; }
+/* In the side panel, show it on hover like YouTube's own menu button. */
+ytd-playlist-panel-video-renderer .ownfeed-bin { width: 32px; height: 32px; opacity: 0; }
+ytd-playlist-panel-video-renderer .ownfeed-bin svg { width: 20px; height: 20px; }
+ytd-playlist-panel-video-renderer:hover .ownfeed-bin,
+ytd-playlist-panel-video-renderer .ownfeed-bin:focus-visible { opacity: 1; }
+html:not([data-ownfeed-binbutton]) .ownfeed-bin { display: none !important; }
+
+/* ---------- Lock Watch Later order: hide the drag handles ---------- */
+
+html[data-ownfeed-lockorder][data-ownfeed-wlcontext] ytd-playlist-video-renderer #reorder,
+html[data-ownfeed-lockorder][data-ownfeed-wlcontext] ytd-playlist-panel-video-renderer #reorder,
+html[data-ownfeed-lockorder][data-ownfeed-wlcontext] ytd-playlist-video-renderer [class*="drag-handle"],
+html[data-ownfeed-lockorder][data-ownfeed-wlcontext] ytd-playlist-panel-video-renderer [class*="drag-handle"] {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
