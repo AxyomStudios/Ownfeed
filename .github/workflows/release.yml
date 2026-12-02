@@ -1,0 +1,74 @@
+name: Release
+
+# Publishes a GitHub release whenever extension/manifest.json has a version
+# that hasn't been released yet. To release: bump the version, add a
+# CHANGELOG.md section for it, and push to main.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'extension/**'
+      - 'CHANGELOG.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check version and files
+        id: check
+        run: |
+          VERSION=$(jq -r .version extension/manifest.json)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null; then
+            echo "v$VERSION is already released, nothing to do."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          MISSING=""
+          for f in $(jq -r '.icons[]' extension/manifest.json); do
+            [ -f "extension/$f" ] || MISSING="$MISSING $f"
+          done
+          if [ -n "$MISSING" ]; then
+            echo "::warning::Not releasing v$VERSION yet, these files are missing:$MISSING"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "release=true" >> "$GITHUB_OUTPUT"
+
+      - name: Package extension
+        if: steps.check.outputs.release == 'true'
+        run: |
+          mkdir dist
+          cp -r extension dist/ownfeed
+          cd dist
+          zip -r "ownfeed-v${{ steps.check.outputs.version }}.zip" ownfeed
+
+      - name: Release notes from CHANGELOG.md
+        if: steps.check.outputs.release == 'true'
+        run: |
+          VERSION="${{ steps.check.outputs.version }}"
+          awk -v v="$VERSION" '
+            index($0, "## [" v "]") == 1 { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then echo "Ownfeed v$VERSION" > notes.md; fi
+          printf '\n---\n**Install:** download `ownfeed-v%s.zip` below, unzip it, then use **Load unpacked** on `chrome://extensions`. Full steps are in the [README](https://github.com/%s#install).\n' "$VERSION" "$GITHUB_REPOSITORY" >> notes.md
+
+      - name: Publish release
+        if: steps.check.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${{ steps.check.outputs.version }}"
+          gh release create "v$VERSION" "dist/ownfeed-v$VERSION.zip" \
+            --title "Ownfeed v$VERSION" \
+            --notes-file notes.md \
+            --target "$GITHUB_SHA"
