@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ownfeed settings</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    width: 300px;
+    margin: 0;
+    padding: 14px 16px 16px;
+    background: #181818;
+    color: #f1f1f1;
+    font: 13px/1.4 Roboto, "Segoe UI", Arial, sans-serif;
+  }
+  header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  header img { width: 32px; height: 32px; }
+  h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+  .sub { margin: 1px 0 0; color: #aaa; font-size: 12px; }
+  footer {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 14px;
+    padding-top: 10px;
+    border-top: 1px solid #303030;
+    color: #888;
+    font-size: 11px;
+  }
+  footer strong { color: #bbb; font-weight: 600; }
+  h2 {
+    margin: 14px 0 4px;
+    color: #aaa;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  label.row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 0;
+    cursor: pointer;
+  }
+  label.row small { display: block; color: #999; font-size: 11px; }
+  input[type="checkbox"] {
+    appearance: none;
+    flex: none;
+    position: relative;
+    width: 34px;
+    height: 18px;
+    margin: 0;
+    border-radius: 9px;
+    background: #555;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  input[type="checkbox"]::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.15s;
+  }
+  input[type="checkbox"]:checked { background: #7c5cff; }
+  input[type="checkbox"]:checked::after { transform: translateX(16px); }
+  input[type="checkbox"]:focus-visible { outline: 2px solid #7c5cff; outline-offset: 2px; }
+</style>
+</head>
+<body>
+  <header>
+    <img src="icons/icon48.png" alt="">
+    <div>
+      <h1>Ownfeed</h1>
+      <p class="sub">Changes apply straight away.</p>
+    </div>
+  </header>
+
+  <h2>Subscriptions page</h2>
+  <label class="row"><span>Hide Shorts</span><input type="checkbox" data-key="hideShorts"></label>
+  <label class="row"><span>Hide recommended shelves<small>Includes "Most relevant" and other inserted rows</small></span><input type="checkbox" data-key="hideRecommended"></label>
+  <label class="row"><span>Hide live streams<small>Streams that are live right now</small></span><input type="checkbox" data-key="hideLive"></label>
+  <label class="row"><span>Hide upcoming<small>Scheduled streams and premieres</small></span><input type="checkbox" data-key="hideUpcoming"></label>
+  <label class="row"><span>Hide past stream replays<small>Videos marked "Streamed … ago"</small></span><input type="checkbox" data-key="hideReplays"></label>
+
+  <h2>Everywhere</h2>
+  <label class="row"><span>Watch later button on thumbnails<small>Appears when you hover a video</small></span><input type="checkbox" data-key="quickWatchLater"></label>
+
+  <h2>Watch Later</h2>
+  <label class="row"><span>Bulk remove with tickboxes</span><input type="checkbox" data-key="bulkRemove"></label>
+  <label class="row"><span>Bin button on each video<small>On the Watch Later page and the side panel</small></span><input type="checkbox" data-key="binButton"></label>
+  <label class="row"><span>Lock the order<small>Stops accidental drag-reordering. Turn off to reorder.</small></span><input type="checkbox" data-key="lockOrder"></label>
+
+  <footer><span>by <strong>AxyomStudios</strong></span><span id="version"></span></footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>
