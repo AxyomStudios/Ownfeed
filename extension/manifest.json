@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Ownfeed",
   "short_name": "Ownfeed",
-  "version": "1.2.0",
-  "description": "Make YouTube your own: filter your subscriptions feed, one-click Watch Later from any thumbnail, and tidy your Watch Later list in bulk.",
+  "version": "1.2.1",
+  "description": "Make YouTube your own: filter your subscriptions, add to Watch Later from any thumbnail, and clear Watch Later in bulk.",
   "author": "AxyomStudios",
   "homepage_url": "https://github.com/AxyomStudios/Ownfeed",
   "permissions": [

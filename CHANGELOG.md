@@ -2,6 +2,11 @@
 
 All notable changes to Ownfeed are listed here. Each version's section becomes the notes for its GitHub release.
 
+## [1.2.1] - 2026-12-02
+
+### Fixed
+- Shortened the extension description to fit the Chrome Web Store's 132-character limit.
+
 ## [1.2.0] - 2026-12-02
 
 First public release.
