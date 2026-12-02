@@ -1,0 +1,70 @@
+<p align="center">
+  <img src="extension/icons/icon.svg" width="96" height="96" alt="Ownfeed icon">
+</p>
+
+<h1 align="center">Ownfeed</h1>
+
+<p align="center">
+  <strong>Make YouTube your own.</strong><br>
+  A browser extension for Chrome and Brave that puts your subscriptions and your Watch Later list back in your control.
+</p>
+
+<p align="center">
+  <a href="https://github.com/AxyomStudios/Ownfeed/releases/latest">Download the latest release</a>
+</p>
+
+---
+
+## Features
+
+### A subscriptions page that's just your subscriptions
+Toggle each of these on or off:
+- **Hide Shorts**
+- **Hide recommended shelves**, including "Most relevant" and other rows YouTube inserts
+- **Hide live streams** that are live right now
+- **Hide upcoming** scheduled streams and premieres
+- **Hide past stream replays**
+
+### One-click Watch Later
+Hover any video thumbnail and a **Watch later** button appears in the corner, just like YouTube used to have. Click it again to undo.
+
+### A tidier Watch Later list
+- **Bulk remove:** tickboxes on every video, with *Select all*, *Select watched* and *Remove* in one go. Shift-click to select a range.
+- **Bin button:** remove a video with one click, on the Watch Later page and in the side panel while you watch.
+- **Lock the order:** stops accidental drags from reordering your list.
+
+Every feature can be switched on or off from the toolbar icon, and changes apply instantly.
+
+## Install
+
+1. Download `ownfeed-vX.Y.Z.zip` from the [latest release](https://github.com/AxyomStudios/Ownfeed/releases/latest) and unzip it somewhere you'll keep it.
+2. Open `chrome://extensions` (or `brave://extensions`).
+3. Turn on **Developer mode** (top right).
+4. Click **Load unpacked** and choose the unzipped `ownfeed` folder.
+5. Pin Ownfeed from the puzzle-piece menu so the settings are one click away, then refresh any open YouTube tabs.
+
+To update, replace the folder's contents with the new release and click the reload arrow on Ownfeed in the extensions page.
+
+## Good to know
+
+- Watch Later loads 100 videos at a time, so **Select all** only covers the ones that have loaded. Scroll down first to include more.
+- Live, upcoming and replay detection reads YouTube's English labels, so keep YouTube set to English.
+- YouTube changes its layout from time to time. If something stops working, please [open an issue](https://github.com/AxyomStudios/Ownfeed/issues).
+
+## Privacy
+
+Ownfeed doesn't collect, store or send any data anywhere. Your settings are saved in your browser, and the only requests it makes go to YouTube itself, to add or remove Watch Later videos for your signed-in account. See [PRIVACY.md](PRIVACY.md).
+
+## Development
+
+The extension lives in [`extension/`](extension). Load that folder with **Load unpacked** to run it from source.
+
+**Releasing:** bump `version` in `extension/manifest.json`, add a matching section to [CHANGELOG.md](CHANGELOG.md), and push to `main`. A GitHub Action packages the extension and publishes the release automatically.
+
+## License
+
+[MIT](LICENSE) © AxyomStudios
+
+---
+
+<sub>Ownfeed is an independent project. It is not affiliated with, endorsed by or sponsored by YouTube or Google. YouTube is a trademark of Google LLC.</sub>

@@ -1,0 +1,11 @@
+# Build output
+dist/
+*.zip
+*.crx
+*.pem
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
