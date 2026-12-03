@@ -9,4 +9,5 @@ const OWNFEED_DEFAULTS = Object.freeze({
   bulkRemove: true,
   lockOrder: true,
   binButton: true,
+  ownPlaylists: true,
 });

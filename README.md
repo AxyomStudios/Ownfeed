@@ -28,10 +28,12 @@ Toggle each of these on or off:
 ### One-click Watch Later
 Hover any video thumbnail and a **Watch later** button appears in its top-left corner, just like YouTube used to have. Click it again to undo.
 
-### A tidier Watch Later list
+### A tidier Watch Later list, and your own playlists
 - **Bulk remove:** tickboxes on every video, with *Select all*, *Select watched* and *Remove* in one go. Shift-click to select a range.
-- **Bin button:** remove a video with one click, on the Watch Later page and in the side panel while you watch.
+- **Bin button:** remove a video with one click, on the list page and in the side panel while you watch.
 - **Lock the order:** stops accidental drags from reordering your list.
+
+These work on Watch Later and on playlists you own. Other people's playlists, Mixes and Liked videos are left alone.
 
 Every feature can be switched on or off from the toolbar icon, and changes apply instantly.
 

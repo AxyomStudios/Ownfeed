@@ -2,6 +2,12 @@
 
 All notable changes to Ownfeed are listed here. Each version's section becomes the notes for its GitHub release.
 
+## [1.3.0] - 2026-12-03
+
+### Added
+- Bulk removal, bin buttons and the order lock now also work on your own playlists, both on the playlist page and in the side panel while watching from one. Ownfeed only shows them on playlists YouTube lets you edit, so other people's playlists and Mixes are left alone, and Liked videos is excluded because removing a video there would unlike it.
+- New popup setting, "Also on your own playlists" (on by default), to keep these tools to Watch Later only.
+
 ## [1.2.4] - 2026-12-03
 
 ### Changed
