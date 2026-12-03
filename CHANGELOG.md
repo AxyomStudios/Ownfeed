@@ -2,6 +2,15 @@
 
 All notable changes to Ownfeed are listed here. Each version's section becomes the notes for its GitHub release.
 
+## [1.2.2] - 2026-12-03
+
+### Changed
+- The Watch later button now sits in a fixed spot in the thumbnail's top-left corner, clear of YouTube's own hover icons and the preview's mute and captions buttons, so it no longer gets pushed aside. It's a compact round button that slides open to show its label on hover, and turns blue once the video is saved.
+
+### Under the hood
+- Default settings live in one shared file (`defaults.js`) instead of being repeated in the content script and the popup.
+- The "Saved" and "Removed" pop-up messages are announced to screen readers.
+
 ## [1.2.1] - 2026-12-02
 
 ### Fixed

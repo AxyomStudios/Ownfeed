@@ -26,7 +26,7 @@ Toggle each of these on or off:
 - **Hide past stream replays**
 
 ### One-click Watch Later
-Hover any video thumbnail and a **Watch later** button appears in the corner, just like YouTube used to have. Click it again to undo.
+Hover any video thumbnail and a **Watch later** button appears in its top-left corner, just like YouTube used to have. Click it again to undo.
 
 ### A tidier Watch Later list
 - **Bulk remove:** tickboxes on every video, with *Select all*, *Select watched* and *Remove* in one go. Shift-click to select a range.

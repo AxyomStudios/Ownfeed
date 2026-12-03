@@ -1,14 +1,4 @@
-const DEFAULTS = {
-  hideShorts: true,
-  hideLive: false,
-  hideUpcoming: false,
-  hideReplays: false,
-  hideRecommended: true,
-  quickWatchLater: true,
-  bulkRemove: true,
-  lockOrder: true,
-  binButton: true,
-};
+const DEFAULTS = OWNFEED_DEFAULTS; // defaults.js
 
 const boxes = document.querySelectorAll('input[data-key]');
 
