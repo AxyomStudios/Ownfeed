@@ -8,8 +8,16 @@ the repo and an output folder:
     tools/preview.sh                 # search results + watch page sidebar
     tools/preview.sh "lofi hip hop"  # different search
 
-Signed out: it checks placement, hover and the popup, not saving to Watch
-later (that needs a Google account).
+Signed in when tools/preview.sh finds the test account's profile (made by
+tools/login.sh): then it also captures the subscriptions feed and Watch later,
+and records which row layout YouTube served (classic or the new lockups).
+Signed out otherwise, or with OWNFEED_SIGNED_OUT=1.
+
+Ownfeed's settings start from its defaults on every run (the signed-in profile
+is kept between runs, so they're reset). Override them with OWNFEED_SETTINGS:
+
+    OWNFEED_SETTINGS=all tools/preview.sh                     # every option on
+    OWNFEED_SETTINGS='{"hideLive": true}' tools/preview.sh    # just these
 """
 
 import hashlib
@@ -17,6 +25,7 @@ import json
 import os
 import re
 import sys
+import contextlib
 import tempfile
 from playwright.sync_api import sync_playwright
 
@@ -24,8 +33,13 @@ EXT = os.path.abspath(os.environ.get("OWNFEED_EXT", "/ext"))
 OUT = os.path.abspath(os.environ.get("OWNFEED_OUT", "/out"))
 QUERY = sys.argv[1] if len(sys.argv) > 1 else "space documentary"
 THUMBS = 3
+# The test account's saved profile, mounted by preview.sh when it exists.
+PROFILE = os.environ.get("OWNFEED_PROFILE", "/profile")
+SIGNED_IN = os.path.isdir(PROFILE) and bool(os.listdir(PROFILE))
 
-report = {"query": QUERY, "pages": [], "console": [], "errors": []}
+SETTINGS = os.environ.get("OWNFEED_SETTINGS", "").strip()
+
+report = {"signed_in_profile": SIGNED_IN, "query": QUERY, "pages": [], "console": [], "errors": []}
 
 
 def unpacked_extension_id(path):
@@ -155,9 +169,51 @@ def probe_page(page, label, url, host_sel):
     return entry
 
 
+def apply_settings(ctx):
+    """Reset Ownfeed's stored settings to its defaults, then apply SETTINGS."""
+    page = ctx.new_page()
+    page.goto(f"chrome-extension://{unpacked_extension_id(EXT)}/popup.html")
+    report["settings"] = page.evaluate("""async (wanted) => {
+        await chrome.storage.sync.clear();
+        const set = wanted === 'all'
+            ? Object.fromEntries(Object.keys(OWNFEED_DEFAULTS).map(k => [k, true]))
+            : JSON.parse(wanted || '{}');
+        await chrome.storage.sync.set(set);
+        return chrome.storage.sync.get(OWNFEED_DEFAULTS);
+    }""", SETTINGS)
+    page.close()
+
+
+def capture_signed_in(page, name, url):
+    """Screenshot a signed-in page and count each row layout on it."""
+    open_page(page, url)
+    page.wait_for_timeout(2000)
+    counts = page.evaluate("""() => Object.fromEntries(Object.entries({
+        classic_playlist_rows: 'ytd-playlist-video-renderer',
+        lockup_rows: 'yt-lockup-view-model',
+        rich_items: 'ytd-rich-item-renderer',
+        ownfeed_marked: '[data-ownfeed-covered], [class*="ownfeed"]',
+    }).map(([k, sel]) => [k, document.querySelectorAll(sel).length]))""")
+    # Subscriptions feed: what Ownfeed classified each card as, and how many
+    # of each are still showing.
+    counts["kinds"] = page.evaluate("""() => {
+        const out = {};
+        for (const el of document.querySelectorAll('[data-ownfeed-kind]')) {
+            const k = el.dataset.ownfeedKind;
+            out[k] ??= {total: 0, shown: 0};
+            out[k].total++;
+            if (el.checkVisibility()) out[k].shown++;
+        }
+        return out;
+    }""")
+    page.screenshot(path=os.path.join(OUT, f"{name}.png"))
+    report["pages"].append({"page": name, "url": page.url, "counts": counts})
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
-    with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
+    profile_dir = contextlib.nullcontext(PROFILE) if SIGNED_IN else tempfile.TemporaryDirectory()
+    with sync_playwright() as p, profile_dir as profile:
         ctx = p.chromium.launch_persistent_context(
             profile,
             channel="chromium",  # full Chromium (new headless), which can load extensions
@@ -167,6 +223,7 @@ def main():
             args=[f"--disable-extensions-except={EXT}", f"--load-extension={EXT}", "--mute-audio"],
         )
         ctx.set_default_timeout(10000)
+        apply_settings(ctx)
         # YouTube's own record of a "Reject all" consent choice, so the
         # cookie dialog doesn't cover the page (dismiss_consent is the fallback).
         ctx.add_cookies([{"name": "SOCS", "value": "CAI", "domain": ".youtube.com", "path": "/",
@@ -174,6 +231,13 @@ def main():
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         page.on("console", lambda m: "[Ownfeed]" in m.text and report["console"].append(f"{m.type}: {m.text}"))
         page.on("pageerror", lambda e: report["errors"].append(str(e)[:500]))
+
+        if SIGNED_IN:
+            open_page(page, "https://www.youtube.com/")
+            report["signed_in"] = page.locator("#avatar-btn").count() > 0
+            if report["signed_in"]:
+                capture_signed_in(page, "subscriptions", "https://www.youtube.com/feed/subscriptions")
+                capture_signed_in(page, "watch_later", "https://www.youtube.com/playlist?list=WL")
 
         thumb_sel = "ytd-thumbnail:visible, yt-thumbnail-view-model:visible"
         probe_page(page, "search",
