@@ -2,13 +2,16 @@ name: Publish to Chrome Web Store
 
 # Manual "button": Actions → Publish to Chrome Web Store → Run workflow.
 # Uploads a released version (default: the latest GitHub release) to the
-# Chrome Web Store and submits it for review, using the V2 API with a Google
-# Cloud service account.
+# Chrome Web Store and submits it for review, using the V2 API as a Google
+# Cloud service account. No key: GitHub's OIDC token is exchanged through
+# Workload Identity Federation (the org policy blocks service account keys),
+# and the provider only accepts this repo's main branch.
 #
-# Repository settings (Settings → Secrets and variables → Actions):
-#   secret   CWS_SERVICE_ACCOUNT_KEY  the service account's JSON key (whole file)
-#   variable CWS_PUBLISHER_ID         Developer Dashboard → Publisher → Settings
-#   variable CWS_ITEM_ID              the extension's 32-letter ID
+# Repository variables (Settings → Secrets and variables → Actions → Variables):
+#   CWS_WIF_PROVIDER    projects/<number>/locations/global/workloadIdentityPools/github/providers/ownfeed
+#   CWS_SERVICE_ACCOUNT the service account email (also added in the Developer Dashboard → Account)
+#   CWS_PUBLISHER_ID    Developer Dashboard → Publisher → Settings
+#   CWS_ITEM_ID         the extension's 32-letter ID
 #
 # The store package is zipped from the release tag with manifest.json at the
 # root (the GitHub release zip has an ownfeed/ folder for Load unpacked).
@@ -30,6 +33,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write   # GitHub OIDC token for Workload Identity Federation
 
 concurrency:
   group: chrome-web-store
@@ -44,15 +48,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check settings
-        env:
-          KEY: ${{ secrets.CWS_SERVICE_ACCOUNT_KEY }}
         run: |
           MISSING=""
-          [ -n "$KEY" ] || MISSING="$MISSING secret:CWS_SERVICE_ACCOUNT_KEY"
-          [ -n "${{ vars.CWS_PUBLISHER_ID }}" ] || MISSING="$MISSING variable:CWS_PUBLISHER_ID"
-          [ -n "${{ vars.CWS_ITEM_ID }}" ] || MISSING="$MISSING variable:CWS_ITEM_ID"
+          [ -n "${{ vars.CWS_WIF_PROVIDER }}" ] || MISSING="$MISSING CWS_WIF_PROVIDER"
+          [ -n "${{ vars.CWS_SERVICE_ACCOUNT }}" ] || MISSING="$MISSING CWS_SERVICE_ACCOUNT"
+          [ -n "${{ vars.CWS_PUBLISHER_ID }}" ] || MISSING="$MISSING CWS_PUBLISHER_ID"
+          [ -n "${{ vars.CWS_ITEM_ID }}" ] || MISSING="$MISSING CWS_ITEM_ID"
           if [ -n "$MISSING" ]; then
-            echo "::error::Missing repository settings:$MISSING"
+            echo "::error::Missing repository variables:$MISSING"
             exit 1
           fi
 
@@ -90,27 +93,17 @@ jobs:
 
       - name: Get access token
         id: auth
-        env:
-          KEY: ${{ secrets.CWS_SERVICE_ACCOUNT_KEY }}
-        run: |
-          pip install --quiet google-auth requests
-          TOKEN=$(python3 - <<'EOF'
-          import json, os
-          from google.oauth2 import service_account
-          from google.auth.transport.requests import Request
-          creds = service_account.Credentials.from_service_account_info(
-              json.loads(os.environ["KEY"]),
-              scopes=["https://www.googleapis.com/auth/chromewebstore"])
-          creds.refresh(Request())
-          print(creds.token)
-          EOF
-          )
-          echo "::add-mask::$TOKEN"
-          echo "token=$TOKEN" >> "$GITHUB_OUTPUT"
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.CWS_WIF_PROVIDER }}
+          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          create_credentials_file: false
 
       - name: Check what the store has
         env:
-          TOKEN: ${{ steps.auth.outputs.token }}
+          TOKEN: ${{ steps.auth.outputs.access_token }}
         run: |
           curl -sS --fail-with-body -H "Authorization: Bearer $TOKEN" \
             "$API/v2/$ITEM:fetchStatus" > status.json || { cat status.json; exit 1; }
@@ -128,7 +121,7 @@ jobs:
 
       - name: Upload
         env:
-          TOKEN: ${{ steps.auth.outputs.token }}
+          TOKEN: ${{ steps.auth.outputs.access_token }}
         run: |
           curl -sS --fail-with-body -H "Authorization: Bearer $TOKEN" -X POST \
             -T ownfeed-store.zip "$API/upload/v2/$ITEM:upload" > upload.json || { cat upload.json; exit 1; }
@@ -147,7 +140,7 @@ jobs:
 
       - name: Submit for review
         env:
-          TOKEN: ${{ steps.auth.outputs.token }}
+          TOKEN: ${{ steps.auth.outputs.access_token }}
         run: |
           curl -sS --fail-with-body -H "Authorization: Bearer $TOKEN" -X POST \
             -H "Content-Type: application/json" \
