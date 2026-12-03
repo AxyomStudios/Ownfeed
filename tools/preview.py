@@ -12,6 +12,12 @@ Signed in when tools/preview.sh finds the test account's profile (made by
 tools/login.sh): then it also captures the subscriptions feed and Watch later,
 and records which row layout YouTube served (classic or the new lockups).
 Signed out otherwise, or with OWNFEED_SIGNED_OUT=1.
+
+Ownfeed's settings start from its defaults on every run (the signed-in profile
+is kept between runs, so they're reset). Override them with OWNFEED_SETTINGS:
+
+    OWNFEED_SETTINGS=all tools/preview.sh                     # every option on
+    OWNFEED_SETTINGS='{"hideLive": true}' tools/preview.sh    # just these
 """
 
 import hashlib
@@ -30,6 +36,8 @@ THUMBS = 3
 # The test account's saved profile, mounted by preview.sh when it exists.
 PROFILE = os.environ.get("OWNFEED_PROFILE", "/profile")
 SIGNED_IN = os.path.isdir(PROFILE) and bool(os.listdir(PROFILE))
+
+SETTINGS = os.environ.get("OWNFEED_SETTINGS", "").strip()
 
 report = {"signed_in_profile": SIGNED_IN, "query": QUERY, "pages": [], "console": [], "errors": []}
 
@@ -161,6 +169,21 @@ def probe_page(page, label, url, host_sel):
     return entry
 
 
+def apply_settings(ctx):
+    """Reset Ownfeed's stored settings to its defaults, then apply SETTINGS."""
+    page = ctx.new_page()
+    page.goto(f"chrome-extension://{unpacked_extension_id(EXT)}/popup.html")
+    report["settings"] = page.evaluate("""async (wanted) => {
+        await chrome.storage.sync.clear();
+        const set = wanted === 'all'
+            ? Object.fromEntries(Object.keys(OWNFEED_DEFAULTS).map(k => [k, true]))
+            : JSON.parse(wanted || '{}');
+        await chrome.storage.sync.set(set);
+        return chrome.storage.sync.get(OWNFEED_DEFAULTS);
+    }""", SETTINGS)
+    page.close()
+
+
 def capture_signed_in(page, name, url):
     """Screenshot a signed-in page and count each row layout on it."""
     open_page(page, url)
@@ -171,6 +194,18 @@ def capture_signed_in(page, name, url):
         rich_items: 'ytd-rich-item-renderer',
         ownfeed_marked: '[data-ownfeed-covered], [class*="ownfeed"]',
     }).map(([k, sel]) => [k, document.querySelectorAll(sel).length]))""")
+    # Subscriptions feed: what Ownfeed classified each card as, and how many
+    # of each are still showing.
+    counts["kinds"] = page.evaluate("""() => {
+        const out = {};
+        for (const el of document.querySelectorAll('[data-ownfeed-kind]')) {
+            const k = el.dataset.ownfeedKind;
+            out[k] ??= {total: 0, shown: 0};
+            out[k].total++;
+            if (el.checkVisibility()) out[k].shown++;
+        }
+        return out;
+    }""")
     page.screenshot(path=os.path.join(OUT, f"{name}.png"))
     report["pages"].append({"page": name, "url": page.url, "counts": counts})
 
@@ -188,6 +223,7 @@ def main():
             args=[f"--disable-extensions-except={EXT}", f"--load-extension={EXT}", "--mute-audio"],
         )
         ctx.set_default_timeout(10000)
+        apply_settings(ctx)
         # YouTube's own record of a "Reject all" consent choice, so the
         # cookie dialog doesn't cover the page (dismiss_consent is the fallback).
         ctx.add_cookies([{"name": "SOCS", "value": "CAI", "domain": ".youtube.com", "path": "/",

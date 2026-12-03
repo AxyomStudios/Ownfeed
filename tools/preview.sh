@@ -23,7 +23,7 @@ if [ -z "${OWNFEED_SIGNED_OUT:-}" ] && [ -d "$PROFILE/Default" ]; then
 fi
 rm -rf preview-out && mkdir -p preview-out
 docker run --rm --init --ipc=host \
-  -u "$(id -u):$(id -g)" -e HOME=/tmp -e PW_VERSION="$PW_VERSION" \
+  -u "$(id -u):$(id -g)" -e HOME=/tmp -e PW_VERSION="$PW_VERSION" -e OWNFEED_SETTINGS="${OWNFEED_SETTINGS:-}" \
   -v "$PWD/extension:/ext:ro" \
   -v "$PWD/tools/preview.py:/preview.py:ro" \
   -v "$PWD/preview-out:/out" "${PROFILE_MOUNT[@]}" \
