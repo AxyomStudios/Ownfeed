@@ -9,61 +9,50 @@ html[data-ownfeed-hiderecommended] ytd-browse[page-subtype="subscriptions"] [dat
 }
 
 /* ---------- Quick Watch Later button ---------- */
-/* Styled after YouTube's own thumbnail hover buttons. */
+/* A round clock button in the thumbnail's top-left corner (YouTube's own hover
+   buttons are top-right). On hover it slides open to show its label. */
 
 .ownfeed-wl-wrap {
   position: absolute;
-  top: 4px;
-  right: 4px;
+  top: 6px;
+  left: 6px;
   z-index: 10;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
   pointer-events: none;
 }
 .ownfeed-wl-btn {
-  --ownfeed-bg: rgba(0, 0, 0, 0.6);
-  --ownfeed-radius: 4px;
-  position: relative;
   display: flex;
   align-items: center;
-  justify-content: center;
-  width: 28px;
   height: 28px;
   margin: 0;
-  padding: 0;
+  padding: 0 5px;
   border: 0;
-  border-radius: var(--ownfeed-radius);
-  background: var(--ownfeed-bg);
+  border-radius: 14px;
+  background: rgba(15, 15, 15, 0.72);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
   color: #fff;
   cursor: pointer;
   opacity: 0;
   pointer-events: auto;
-  transition: opacity 0.1s;
+  transition: opacity 0.12s, background-color 0.12s;
 }
 .ownfeed-wl-btn[hidden] { display: none !important; }
 .ownfeed-host:hover .ownfeed-wl-btn,
 ytd-video-preview .ownfeed-wl-btn,
 .ownfeed-wl-btn[data-state="busy"],
 .ownfeed-wl-btn:focus-visible { opacity: 1; }
-.ownfeed-wl-btn.ownfeed-in-native { margin-bottom: 4px; }
-.ownfeed-wl-btn svg { width: 20px; height: 20px; fill: currentColor; }
-.ownfeed-wl-btn:hover { background: rgba(0, 0, 0, 0.8); border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.ownfeed-wl-btn:hover { background: rgba(15, 15, 15, 0.9); }
+.ownfeed-wl-btn svg { flex: none; width: 18px; height: 18px; fill: currentColor; }
 .ownfeed-wl-label {
-  position: absolute;
-  top: 0;
-  right: 100%;
-  display: none;
-  height: 100%;
-  align-items: center;
-  padding: 0 8px;
-  border-radius: var(--ownfeed-radius) 0 0 var(--ownfeed-radius);
-  background: rgba(0, 0, 0, 0.8);
-  color: #fff;
+  max-width: 0;
+  overflow: hidden;
   font: 500 12px/1 Roboto, Arial, sans-serif;
   white-space: nowrap;
+  transition: max-width 0.2s ease, margin 0.2s ease;
 }
-.ownfeed-wl-btn:hover .ownfeed-wl-label { display: flex; }
+.ownfeed-wl-btn:hover .ownfeed-wl-label,
+.ownfeed-wl-btn:focus-visible .ownfeed-wl-label { max-width: 160px; margin: 0 5px 0 6px; }
+.ownfeed-wl-btn[data-state="added"] { color: #3ea6ff; }
 .ownfeed-wl-btn[data-state="error"] { background: #cc0000; }
 .ownfeed-wl-btn[data-state="busy"] svg { animation: ownfeed-spin 0.8s linear infinite; }
 @keyframes ownfeed-spin { to { transform: rotate(360deg); } }

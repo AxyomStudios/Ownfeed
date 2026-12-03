@@ -291,6 +291,7 @@
     if (!toastEl) {
       toastEl = document.createElement('div');
       toastEl.className = 'ownfeed-toast';
+      toastEl.setAttribute('role', 'status');
       document.body.appendChild(toastEl);
     }
     toastEl.textContent = message;
@@ -325,31 +326,36 @@
   }
 
   // ---------- Quick Watch Later button ----------
-  // A button is placed inside each thumbnail (top-right, where YouTube's own
-  // hover buttons live) the first time you hover it. It only shows while that
-  // thumbnail is hovered, and it reads the video from its own thumbnail when
-  // clicked, so it can never act on a different video.
+  // A button is placed in the top-left corner of each thumbnail the first
+  // time you hover it (and of the inline preview that replaces it). YouTube
+  // keeps its own hover buttons top-right and its badges along the bottom, so
+  // nothing ever pushes it around. It only shows while hovered, and it reads
+  // the video from its own thumbnail when clicked, so it can never act on a
+  // different video.
 
   const THUMB_HOST_SEL = 'ytd-thumbnail, yt-thumbnail-view-model';
-  // YouTube's own hover-button column, when a thumbnail has one.
-  const NATIVE_OVERLAY_SEL = [
-    'ytd-thumbnail #hover-overlays',
-    'yt-thumbnail-hover-overlay-toggle-actions-view-model',
-    '[class*="hover-overlay-toggle-actions"]',
-    '[class*="HoverOverlayToggleActions"]',
-  ].join(',');
-  const PREVIEW_CONTROL_RE = /mute|unmute|subtitles|captions/i;
 
   const savedState = new Map(); // videoId -> 'added'
   const busy = new Set(); // videoIds with a request in flight
   let lastThumbId = null; // the inline preview always belongs to the last hovered thumbnail
   let lastCard = null;
 
-  function makeWlButton() {
+  function makeWlWrap() {
     const b = makeEl('button', { type: 'button', className: 'ownfeed-wl-btn' });
     b.setAttribute('aria-label', 'Watch later');
     b.append(svgIcon(ICONS.clock), makeEl('span', { className: 'ownfeed-wl-label', textContent: 'Watch later' }));
-    return b;
+    return makeEl('div', { className: 'ownfeed-wl-wrap' }, [b]);
+  }
+
+  // Put a button wrap in the top-left corner of `box` (once) and return the button.
+  function ensureCornerButton(box) {
+    let wrap = box.querySelector(':scope > .ownfeed-wl-wrap');
+    if (!wrap) {
+      if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
+      wrap = makeWlWrap();
+      box.appendChild(wrap);
+    }
+    return wrap.firstChild;
   }
 
   function setButtonState(b, state) {
@@ -373,61 +379,9 @@
     for (const b of document.querySelectorAll(`.ownfeed-wl-btn[data-id="${CSS.escape(id)}"]`)) setButtonState(b, state);
   }
 
-  // Copy the size and colours of YouTube's own hover buttons, when present.
-  function copyNativeLook(b, container) {
-    const native = Array.from(container.querySelectorAll('button, [role="button"]')).find((el) => !el.closest('.ownfeed-wl-btn'));
-    if (!native) return;
-    const cs = getComputedStyle(native);
-    if (parseFloat(cs.width) >= 20) {
-      b.style.width = cs.width;
-      b.style.height = cs.height;
-    }
-    if (cs.borderRadius) b.style.setProperty('--ownfeed-radius', cs.borderRadius);
-    if (cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)') b.style.setProperty('--ownfeed-bg', cs.backgroundColor);
-  }
-
   function hostVideoId(host) {
     const link = host.closest('a[href]') || host.querySelector('a[href]');
     return videoIdFromHref(link && link.getAttribute('href'));
-  }
-
-  function ensureThumbButton(host) {
-    let b = host.querySelector('.ownfeed-wl-btn');
-    if (b) return b;
-    b = makeWlButton();
-    const native = host.querySelector(NATIVE_OVERLAY_SEL);
-    if (native) {
-      b.classList.add('ownfeed-in-native');
-      native.prepend(b);
-      copyNativeLook(b, native);
-    } else {
-      if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
-      host.appendChild(makeEl('div', { className: 'ownfeed-wl-wrap' }, [b]));
-    }
-    host.classList.add('ownfeed-host');
-    return b;
-  }
-
-  function ensurePreviewButton(preview) {
-    const media = preview.querySelector('#media-container') || preview;
-    let wrap = media.querySelector(':scope > .ownfeed-wl-wrap');
-    if (!wrap) {
-      if (getComputedStyle(media).position === 'static') media.style.position = 'relative';
-      wrap = makeEl('div', { className: 'ownfeed-wl-wrap ownfeed-preview-wrap' }, [makeWlButton()]);
-      media.appendChild(wrap);
-    }
-    // Sit just left of the preview's own mute / captions buttons.
-    const mediaRect = media.getBoundingClientRect();
-    let left = mediaRect.right;
-    for (const el of preview.querySelectorAll('button, [role="button"]')) {
-      if (wrap.contains(el)) continue;
-      const label = el.getAttribute('aria-label') || el.getAttribute('title') || '';
-      if (!PREVIEW_CONTROL_RE.test(label)) continue;
-      const r = el.getBoundingClientRect();
-      if (r.width && r.top < mediaRect.top + 80) left = Math.min(left, r.left);
-    }
-    wrap.style.right = left < mediaRect.right ? `${Math.round(mediaRect.right - left + 6)}px` : '';
-    return wrap.querySelector('.ownfeed-wl-btn');
   }
 
   function onMouseOver(e) {
@@ -437,7 +391,7 @@
 
     const preview = t.closest('ytd-video-preview');
     if (preview) {
-      if (lastThumbId) renderButton(ensurePreviewButton(preview), lastThumbId);
+      if (lastThumbId) renderButton(ensureCornerButton(preview.querySelector('#media-container') || preview), lastThumbId);
       return;
     }
 
@@ -452,7 +406,8 @@
     }
     lastThumbId = id;
     lastCard = host.closest(CARD_SEL);
-    renderButton(ensureThumbButton(host), id);
+    host.classList.add('ownfeed-host');
+    renderButton(ensureCornerButton(host), id);
   }
 
   function swallow(e) {
