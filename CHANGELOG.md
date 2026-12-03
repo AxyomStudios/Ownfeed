@@ -2,6 +2,11 @@
 
 All notable changes to Ownfeed are listed here. Each version's section becomes the notes for its GitHub release.
 
+## [1.2.4] - 2026-12-03
+
+### Changed
+- The tickboxes on the Watch Later page now look like YouTube's own: a rounded outline that fills in when ticked, a round highlight on hover, and colours that follow YouTube's light and dark themes (no more bright white boxes in dark mode). Selected rows get YouTube's subtle grey highlight instead of a blue tint.
+
 ## [1.2.3] - 2026-12-03
 
 ### Fixed
