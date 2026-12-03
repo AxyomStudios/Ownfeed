@@ -37,6 +37,34 @@ THUMBS = 3
 PROFILE = os.environ.get("OWNFEED_PROFILE", "/profile")
 SIGNED_IN = os.path.isdir(PROFILE) and bool(os.listdir(PROFILE))
 
+# A public playlist YouTube serves in its new layout (yt-lockup-view-model rows).
+NEW_LAYOUT_LIST = "PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI"
+# Test only: makes that list look like one of yours, by adding a remove action
+# to each row in this browser's copy of the page data, so the list tools can
+# be checked in the new layout. The test never presses Remove (and YouTube
+# would refuse it on someone else's list anyway).
+FAKE_EDITABLE = """(() => {
+  const LIST = %r;
+  if (new URLSearchParams(location.search).get('list') !== LIST) return;
+  const fake = (json) => {
+    const stack = [json];
+    while (stack.length) {
+      const n = stack.pop();
+      if (!n || typeof n !== 'object') continue;
+      const vm = n.lockupViewModel;
+      if (vm && vm.contentId) {
+        vm.ownfeedPreviewFake = {playlistEditEndpoint: {playlistId: LIST,
+          actions: [{action: 'ACTION_REMOVE_VIDEO', setVideoId: 'preview-' + vm.contentId}]}};
+        continue;
+      }
+      for (const v of Object.values(n)) if (v && typeof v === 'object') stack.push(v);
+    }
+    return json;
+  };
+  let data;
+  Object.defineProperty(window, 'ytInitialData', {configurable: true, get: () => data, set: (v) => { data = fake(v); }});
+})()""" % NEW_LAYOUT_LIST
+
 SETTINGS = os.environ.get("OWNFEED_SETTINGS", "").strip()
 
 report = {"signed_in_profile": SIGNED_IN, "query": QUERY, "pages": [], "console": [], "errors": []}
@@ -193,6 +221,9 @@ def capture_signed_in(page, name, url):
         lockup_rows: 'yt-lockup-view-model',
         rich_items: 'ytd-rich-item-renderer',
         ownfeed_marked: '[data-ownfeed-covered], [class*="ownfeed"]',
+        checks: '.ownfeed-check',
+        bins: '.ownfeed-bin',
+        bar_shown: '.ownfeed-bar.ownfeed-show',
     }).map(([k, sel]) => [k, document.querySelectorAll(sel).length]))""")
     # Subscriptions feed: what Ownfeed classified each card as, and how many
     # of each are still showing.
@@ -207,7 +238,46 @@ def capture_signed_in(page, name, url):
         return out;
     }""")
     page.screenshot(path=os.path.join(OUT, f"{name}.png"))
-    report["pages"].append({"page": name, "url": page.url, "counts": counts})
+    entry = {"page": name, "url": page.url, "counts": counts}
+    report["pages"].append(entry)
+    return entry
+
+
+def own_playlists(page):
+    """The test account's own playlists, from its Playlists page."""
+    open_page(page, "https://www.youtube.com/feed/playlists")
+    ids = page.evaluate("""() => [...new Set([...document.querySelectorAll('a[href*="list="]')]
+        .map(a => (a.getAttribute('href').match(/list=([\\w-]+)/) || [])[1]).filter(Boolean))]""")
+    return [i for i in ids if i not in ("WL", "LL", "LM")]
+
+
+def check_new_layout(ctx):
+    """The list tools in YouTube's new layout, on a public list made to look
+    editable (FAKE_EDITABLE). Selects rows; never removes anything."""
+    page = ctx.new_page()
+    page.add_init_script(FAKE_EDITABLE)
+    url = f"https://www.youtube.com/playlist?list={NEW_LAYOUT_LIST}"
+    entry = capture_signed_in(page, "new_layout_tools", url)
+    bar = page.locator(".ownfeed-bar")
+    checks = page.locator(".ownfeed-check")
+    if entry["counts"]["checks"] >= 4:
+        bar.locator("[data-act=all]").click()
+        entry["after_select_all"] = page.locator(".ownfeed-count").inner_text()
+        bar.locator("[data-act=none]").click()
+        checks.nth(0).click()
+        checks.nth(3).click(modifiers=["Shift"])
+        entry["after_shift_range"] = page.locator(".ownfeed-count").inner_text()
+        bin2 = page.locator(".ownfeed-bin").nth(1)
+        bin2.scroll_into_view_if_needed()
+        # What a real click on the bin would hit (not YouTube's ⋮ button).
+        entry["bin_click_target"] = bin2.evaluate("""b => { const r = b.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+            return hit && hit.closest('.ownfeed-bin') === b ? 'bin' : (hit ? hit.className || hit.tagName : null); }""")
+        bin2.hover()
+        page.wait_for_timeout(300)
+        page.screenshot(path=os.path.join(OUT, "new_layout_selected.png"))
+        bar.locator("[data-act=none]").click()
+    page.close()
 
 
 def main():
@@ -238,6 +308,12 @@ def main():
             if report["signed_in"]:
                 capture_signed_in(page, "subscriptions", "https://www.youtube.com/feed/subscriptions")
                 capture_signed_in(page, "watch_later", "https://www.youtube.com/playlist?list=WL")
+                mine = own_playlists(page)
+                if mine:
+                    capture_signed_in(page, "own_playlist", f"https://www.youtube.com/playlist?list={mine[0]}")
+                # Someone else's list in the new layout: the tools must stay away.
+                capture_signed_in(page, "new_layout_public", f"https://www.youtube.com/playlist?list={NEW_LAYOUT_LIST}")
+                check_new_layout(ctx)
 
         thumb_sel = "ytd-thumbnail:visible, yt-thumbnail-view-model:visible"
         probe_page(page, "search",
@@ -264,6 +340,10 @@ def main():
 
     # Short summary for the terminal.
     for pg in report["pages"]:
+        if "counts" in pg:  # signed-in pages
+            extra = {k: v for k, v in pg.items() if k.startswith(("after_", "bin_"))}
+            print(f"{pg['page']}: {pg['counts']} {extra or ''}")
+            continue
         print(f"{pg['label']}: {pg['thumbnails_found']} thumbnails")
         for r in pg["results"]:
             if "error" in r:
