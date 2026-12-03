@@ -334,6 +334,8 @@
   // different video.
 
   const THUMB_HOST_SEL = 'ytd-thumbnail, yt-thumbnail-view-model';
+  // YouTube badges that can sit in the top-left corner (e.g. "New").
+  const BADGE_SEL = 'yt-thumbnail-overlay-badge-view-model, yt-thumbnail-badge-view-model, badge-shape, ytd-badge-supported-renderer, ytd-thumbnail-overlay-time-status-renderer';
 
   const savedState = new Map(); // videoId -> 'added'
   const busy = new Set(); // videoIds with a request in flight
@@ -379,6 +381,18 @@
     for (const b of document.querySelectorAll(`.ownfeed-wl-btn[data-id="${CSS.escape(id)}"]`)) setButtonState(b, state);
   }
 
+  // Mark badges under the button; CSS fades them out while the thumbnail is
+  // hovered, so the button never sits on top of text.
+  function coverBadges(host, b) {
+    const r = b.getBoundingClientRect();
+    for (const el of host.querySelectorAll(BADGE_SEL)) {
+      if (el.closest('.ownfeed-wl-wrap')) continue;
+      const q = el.getBoundingClientRect();
+      const hit = q.width > 0 && q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top;
+      if (el.hasAttribute('data-ownfeed-covered') !== hit) el.toggleAttribute('data-ownfeed-covered', hit);
+    }
+  }
+
   function hostVideoId(host) {
     const link = host.closest('a[href]') || host.querySelector('a[href]');
     return videoIdFromHref(link && link.getAttribute('href'));
@@ -402,12 +416,15 @@
       // Thumbnail was reused for a Short / playlist: hide any old button.
       const old = host.querySelector('.ownfeed-wl-btn');
       if (old) old.hidden = true;
+      for (const el of host.querySelectorAll('[data-ownfeed-covered]')) el.removeAttribute('data-ownfeed-covered');
       return;
     }
     lastThumbId = id;
     lastCard = host.closest(CARD_SEL);
     host.classList.add('ownfeed-host');
-    renderButton(ensureCornerButton(host), id);
+    const b = ensureCornerButton(host);
+    renderButton(b, id);
+    coverBadges(host, b);
   }
 
   function swallow(e) {

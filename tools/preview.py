@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""Load the extension into Chromium, open real YouTube pages and record what
+the Watch later button does: screenshots plus a JSON report.
+
+Runs inside Microsoft's Playwright image; use tools/preview.sh, which mounts
+the repo and an output folder:
+
+    tools/preview.sh                 # search results + watch page sidebar
+    tools/preview.sh "lofi hip hop"  # different search
+
+Signed out: it checks placement, hover and the popup, not saving to Watch
+later (that needs a Google account).
+"""
+
+import hashlib
+import json
+import os
+import re
+import sys
+import tempfile
+from playwright.sync_api import sync_playwright
+
+EXT = os.path.abspath(os.environ.get("OWNFEED_EXT", "/ext"))
+OUT = os.path.abspath(os.environ.get("OWNFEED_OUT", "/out"))
+QUERY = sys.argv[1] if len(sys.argv) > 1 else "space documentary"
+THUMBS = 3
+
+report = {"query": QUERY, "pages": [], "console": [], "errors": []}
+
+
+def unpacked_extension_id(path):
+    """Chromium's id for an unpacked extension: sha256 of its path, a-p encoded."""
+    digest = hashlib.sha256(path.encode()).hexdigest()[:32]
+    return digest.translate(str.maketrans("0123456789abcdef", "abcdefghijklmnop"))
+
+
+def dismiss_consent(page):
+    """UK/EU cookie consent: a separate page or a dialog that appears after
+    load. Reject (only the cookies YouTube needs)."""
+    # The button's accessible name is a long description; match its visible text.
+    btn = page.locator("button:visible", has_text=re.compile(r"^\s*Reject all\s*$", re.I))
+    try:
+        btn.first.wait_for(state="visible", timeout=6000)
+    except Exception:
+        return False
+    btn.first.click()
+    page.wait_for_timeout(1500)
+    return True
+
+
+def open_page(page, url):
+    page.goto(url, wait_until="domcontentloaded")
+    if dismiss_consent(page) and page.url.split("?")[0] != url.split("?")[0]:
+        page.goto(url, wait_until="domcontentloaded")
+    page.wait_for_timeout(2500)
+
+
+def rect(el):
+    return el.bounding_box() if el and el.count() else None
+
+
+def probe_thumbnail(page, host, label, idx):
+    """Hover one thumbnail and record where our button is and what it overlaps."""
+    # Centre it, so YouTube's sticky header and filter chips aren't on top.
+    host.evaluate("h => h.scrollIntoView({block: 'center'})")
+    page.wait_for_timeout(300)
+    # force: YouTube may already be playing a preview on top of this thumbnail.
+    host.hover(force=True)
+    page.wait_for_timeout(600)
+    btn = host.locator(".ownfeed-wl-btn")
+    # One in-page snapshot, so a layout shift can't land between two measurements.
+    snap = host.evaluate(
+        """(h) => {
+            const hr = h.getBoundingClientRect();
+            const b = h.querySelector('.ownfeed-wl-btn');
+            const out = { thumb_box: { x: hr.x, y: hr.y, width: hr.width, height: hr.height }, button: null, overlaps: [] };
+            if (!b || b.hidden || !b.getBoundingClientRect().width) return out;
+            const r = b.getBoundingClientRect();
+            const cs = getComputedStyle(b);
+            out.button = { offset_left: Math.round(r.left - hr.left), offset_top: Math.round(r.top - hr.top),
+                           width: Math.round(r.width), height: Math.round(r.height), opacity: cs.opacity,
+                           host_position: getComputedStyle(h).position, host_display: getComputedStyle(h).display };
+            out.overlaps = Array.from(h.querySelectorAll('button, [role="button"], badge-shape, yt-icon'))
+              .filter(el => !el.closest('.ownfeed-wl-wrap'))
+              .map(el => [el, el.getBoundingClientRect()])
+              .filter(([el, q]) => q.width && q.height && getComputedStyle(el).visibility !== 'hidden'
+                && getComputedStyle(el.closest('[data-ownfeed-covered]') || el).opacity !== '0'
+                && q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top)
+              .map(([el]) => {
+                const name = el.getAttribute('aria-label') || el.textContent.trim().slice(0, 30) || el.tagName.toLowerCase();
+                const where = [];
+                for (let n = el; n && n !== h; n = n.parentElement) where.push(n.tagName.toLowerCase() + (n.className && typeof n.className === 'string' ? '.' + n.className.trim().split(/\\s+/)[0] : ''));
+                return { name, path: where.reverse().join(' > '), z: getComputedStyle(el.closest('[class]') || el).zIndex };
+              });
+            out.button.z = getComputedStyle(b.parentElement).zIndex;
+            return out;
+        }"""
+    )
+    hb = snap["thumb_box"]
+    result = {"thumb": idx, **snap}
+    pad = 12
+    clip = {"x": max(hb["x"] - pad, 0), "y": max(hb["y"] - pad, 0),
+            "width": hb["width"] + 2 * pad, "height": hb["height"] + 2 * pad}
+    shot = f"{label}-thumb{idx}-hover.png"
+    page.screenshot(path=os.path.join(OUT, shot), clip=clip)
+    result["screenshots"] = [shot]
+
+    if result["button"]:
+        btn.first.hover(force=True)
+        page.wait_for_timeout(400)
+        shot = f"{label}-thumb{idx}-button-hover.png"
+        page.screenshot(path=os.path.join(OUT, shot), clip=clip)
+        result["screenshots"].append(shot)
+        result["label_on_hover"] = btn.first.inner_text().strip()
+
+    # Inline preview (if YouTube starts one): our button should be in it too.
+    host.hover(force=True)
+    page.wait_for_timeout(3500)
+    preview = page.locator("ytd-video-preview:visible")
+    if preview.count():
+        pbtn = preview.locator(".ownfeed-wl-btn")
+        pb = rect(preview.first)
+        result["preview"] = {"button_visible": bool(pbtn.count() and pbtn.first.is_visible())}
+        if result["preview"]["button_visible"]:
+            bb = pbtn.first.bounding_box()
+            result["preview"]["offset_left"] = round(bb["x"] - pb["x"])
+            result["preview"]["offset_top"] = round(bb["y"] - pb["y"])
+        shot = f"{label}-thumb{idx}-preview.png"
+        page.screenshot(path=os.path.join(OUT, shot), clip=pb)
+        result["screenshots"].append(shot)
+    page.mouse.move(0, 0)
+    page.wait_for_timeout(300)
+    return result
+
+
+def probe_page(page, label, url, host_sel):
+    open_page(page, url)
+    page.screenshot(path=os.path.join(OUT, f"{label}-page.png"))
+    # Only thumbnails of regular videos (Shorts, playlists and channels get no button).
+    page.evaluate(
+        """(sel) => document.querySelectorAll(sel).forEach((h) => {
+            const a = h.closest('a[href]') || h.querySelector('a[href]');
+            h.toggleAttribute('data-probe', !!a && a.getAttribute('href').startsWith('/watch'));
+        })""",
+        host_sel.replace(":visible", ""),
+    )
+    hosts = page.locator(host_sel).and_(page.locator("[data-probe]"))
+    entry = {"label": label, "url": page.url, "thumbnails_found": hosts.count(), "results": []}
+    for i in range(min(THUMBS, hosts.count())):
+        try:
+            entry["results"].append(probe_thumbnail(page, hosts.nth(i), label, i + 1))
+        except Exception as e:  # keep going; one odd thumbnail shouldn't end the run
+            entry["results"].append({"thumb": i + 1, "error": str(e)[:2000]})
+    report["pages"].append(entry)
+    return entry
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
+        ctx = p.chromium.launch_persistent_context(
+            profile,
+            channel="chromium",  # full Chromium (new headless), which can load extensions
+            headless=True,
+            locale="en-GB",
+            viewport={"width": 1440, "height": 900},
+            args=[f"--disable-extensions-except={EXT}", f"--load-extension={EXT}", "--mute-audio"],
+        )
+        ctx.set_default_timeout(10000)
+        # YouTube's own record of a "Reject all" consent choice, so the
+        # cookie dialog doesn't cover the page (dismiss_consent is the fallback).
+        ctx.add_cookies([{"name": "SOCS", "value": "CAI", "domain": ".youtube.com", "path": "/",
+                          "secure": True, "sameSite": "Lax"}])
+        page = ctx.pages[0] if ctx.pages else ctx.new_page()
+        page.on("console", lambda m: "[Ownfeed]" in m.text and report["console"].append(f"{m.type}: {m.text}"))
+        page.on("pageerror", lambda e: report["errors"].append(str(e)[:500]))
+
+        thumb_sel = "ytd-thumbnail:visible, yt-thumbnail-view-model:visible"
+        probe_page(page, "search",
+                   "https://www.youtube.com/results?search_query=" + QUERY.replace(" ", "+"), thumb_sel)
+
+        # A watch page: thumbnails in the sidebar.
+        first = page.locator("a#thumbnail[href^='/watch'], a[href^='/watch?v=']").first
+        href = first.get_attribute("href") if first.count() else None
+        if href:
+            probe_page(page, "watch", "https://www.youtube.com" + href,
+                       "#secondary ytd-thumbnail:visible, #secondary yt-thumbnail-view-model:visible")
+
+        # The popup.
+        popup = ctx.new_page()
+        popup.set_viewport_size({"width": 320, "height": 640})
+        popup.goto(f"chrome-extension://{unpacked_extension_id(EXT)}/popup.html")
+        popup.wait_for_timeout(500)
+        popup.screenshot(path=os.path.join(OUT, "popup.png"), full_page=True)
+        report["popup_version"] = popup.locator("#version").inner_text()
+        ctx.close()
+
+    with open(os.path.join(OUT, "report.json"), "w") as f:
+        json.dump(report, f, indent=2)
+
+    # Short summary for the terminal.
+    for pg in report["pages"]:
+        print(f"{pg['label']}: {pg['thumbnails_found']} thumbnails")
+        for r in pg["results"]:
+            if "error" in r:
+                print(f"  thumb {r['thumb']}: ERROR {r['error']}")
+                continue
+            b = r["button"]
+            where = f"at +{b['offset_left']},+{b['offset_top']} {b['width']}x{b['height']}" if b else "NOT SHOWN"
+            extra = f", overlaps {[o['name'] for o in r['overlaps']]}" if r.get("overlaps") else ""
+            prev = r.get("preview")
+            pv = f", preview button {'at +%s,+%s' % (prev.get('offset_left'), prev.get('offset_top')) if prev['button_visible'] else 'MISSING'}" if prev else ""
+            print(f"  thumb {r['thumb']}: button {where}{extra}{pv}")
+    print(f"popup: {report.get('popup_version')}")
+    print(f"Ownfeed console lines: {len(report['console'])}, page errors: {len(report['errors'])}")
+    print(f"Screenshots and report.json in {OUT}")
+
+
+if __name__ == "__main__":
+    main()

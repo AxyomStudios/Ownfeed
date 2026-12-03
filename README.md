@@ -57,9 +57,16 @@ Ownfeed doesn't collect, store or send any data anywhere. Your settings are save
 
 ## Development
 
-The extension lives in [`extension/`](extension). Load that folder with **Load unpacked** to run it from source.
+The extension lives in [`extension/`](extension) and has no build step: load that folder with **Load unpacked** to run it from source. `main` is protected, so every change goes through a pull request.
 
-**Releasing:** bump `version` in `extension/manifest.json`, add a matching section to [CHANGELOG.md](CHANGELOG.md), and push to `main`. A GitHub Action packages the extension and publishes the release automatically.
+**Pull requests** run three checks ([pr-checks.yml](.github/workflows/pr-checks.yml)):
+- **lint:** ESLint ([eslint.config.mjs](eslint.config.mjs)). Locally: `npm install`, then `npm run lint`.
+- **checks:** [tools/check_extension.py](tools/check_extension.py) checks the manifest, every file it references, the Chrome Web Store limits, and that a version bump comes with a CHANGELOG section. Locally: `python3 tools/check_extension.py --base origin/main`.
+- **build:** a test build named **Ownfeed DEV**, linked from a comment on the PR. Unzip it into a test folder, load it once with **Load unpacked** (with the store version turned off), and after that just replace the folder's contents and click reload. The popup footer shows which PR and commit it was built from.
+
+**Testing against real YouTube:** `tools/preview.sh ["search query"]` loads the extension into Chromium (in Docker), opens a search page and a watch page, hovers thumbnails and inline previews, and writes screenshots plus `report.json` to `preview-out/`. It runs signed out, so it covers placement and appearance, not saving to Watch Later.
+
+**Releasing:** bump `version` in `extension/manifest.json` and add a matching section to [CHANGELOG.md](CHANGELOG.md) in the PR. Merging it publishes the GitHub release automatically.
 
 **Chrome Web Store:** once the release exists, open **Actions → Publish to Chrome Web Store → Run workflow**. It uploads that version and submits it for review (leave the version empty for the latest release). It signs in to Google without a key (Workload Identity Federation) and needs four repository variables, which are described at the top of [the workflow](.github/workflows/chrome-web-store.yml).
 

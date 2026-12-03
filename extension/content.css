@@ -56,6 +56,9 @@ ytd-video-preview .ownfeed-wl-btn,
 .ownfeed-wl-btn[data-state="error"] { background: #cc0000; }
 .ownfeed-wl-btn[data-state="busy"] svg { animation: ownfeed-spin 0.8s linear infinite; }
 @keyframes ownfeed-spin { to { transform: rotate(360deg); } }
+/* A YouTube badge under the button (e.g. "New") fades out while hovering. */
+html[data-ownfeed-quickwatchlater] .ownfeed-host [data-ownfeed-covered] { transition: opacity 0.12s; }
+html[data-ownfeed-quickwatchlater] .ownfeed-host:hover [data-ownfeed-covered] { opacity: 0 !important; }
 
 /* ---------- Toast ---------- */
 
