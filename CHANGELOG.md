@@ -2,6 +2,11 @@
 
 All notable changes to Ownfeed are listed here. Each version's section becomes the notes for its GitHub release.
 
+## [1.4.0] - 2026-12-03
+
+### Added
+- The playlist panel beside the video now stays how you left it. YouTube collapses it whenever you go fullscreen and leaves it collapsed when you come back; Ownfeed remembers whether you last opened or closed it and puts it back, after fullscreen and on every next video. New popup setting, "Keep the playlist panel open or closed" (on by default).
+
 ## [1.3.1] - 2026-12-03
 
 ### Added

@@ -251,6 +251,56 @@ def own_playlists(page):
     return [i for i in ids if i not in ("WL", "LL", "LM")]
 
 
+PANEL_STATE = """() => {
+    const p = document.querySelector('ytd-watch-flexy ytd-playlist-panel-renderer[collapsible]');
+    return p ? (p.hasAttribute('collapsed') ? 'collapsed' : 'open') : 'no panel';
+}"""
+
+
+def toggle_fullscreen(page):
+    page.locator("#movie_player").hover()
+    page.keyboard.press("f")
+    page.wait_for_timeout(1500)
+
+
+def check_playlist_panel(ctx, list_id):
+    """Keep the playlist panel open or closed: YouTube collapses it when you
+    go fullscreen; Ownfeed should put back whatever you last chose."""
+    page = ctx.new_page()
+    open_page(page, f"https://www.youtube.com/playlist?list={list_id}")
+    href = page.locator("ytd-playlist-video-renderer a#thumbnail[href]").first.get_attribute("href")
+    page.goto("https://www.youtube.com" + href, wait_until="domcontentloaded")
+    page.wait_for_timeout(4000)
+    page.evaluate("() => localStorage.removeItem('ownfeed:playlistPanelCollapsed')")
+    steps = {"start": page.evaluate(PANEL_STATE)}
+    toggle_fullscreen(page)
+    toggle_fullscreen(page)
+    steps["after_fullscreen"] = page.evaluate(PANEL_STATE)  # want: open
+    page.locator("ytd-playlist-panel-renderer #header-contents #trailing-button button").first.click()
+    page.wait_for_timeout(800)
+    steps["after_you_collapse"] = page.evaluate(PANEL_STATE)  # want: collapsed
+    page.keyboard.press("Shift+N")  # next video in the playlist
+    page.wait_for_timeout(4000)
+    steps["next_video"] = page.evaluate(PANEL_STATE)  # want: collapsed
+    toggle_fullscreen(page)
+    toggle_fullscreen(page)
+    steps["fullscreen_again"] = page.evaluate(PANEL_STATE)  # want: collapsed
+    page.locator("ytd-playlist-panel-renderer #header-contents #trailing-button button").first.click()
+    page.wait_for_timeout(800)
+    steps["after_you_open"] = page.evaluate(PANEL_STATE)  # want: open
+    # Setting off: YouTube's own behaviour (collapsed after fullscreen).
+    page.evaluate("() => document.documentElement.removeAttribute('data-ownfeed-keeppanel')")
+    toggle_fullscreen(page)
+    toggle_fullscreen(page)
+    steps["setting_off"] = page.evaluate(PANEL_STATE)  # want: collapsed
+    want = {"after_fullscreen": "open", "after_you_collapse": "collapsed", "next_video": "collapsed",
+            "fullscreen_again": "collapsed", "after_you_open": "open", "setting_off": "collapsed"}
+    entry = {"page": "playlist_panel", "steps": steps,
+             "ok": all(steps[k] == v for k, v in want.items())}
+    report["pages"].append(entry)
+    page.close()
+
+
 def check_new_layout(ctx):
     """The list tools in YouTube's new layout, on a public list made to look
     editable (FAKE_EDITABLE). Selects rows; never removes anything."""
@@ -311,6 +361,7 @@ def main():
                 mine = own_playlists(page)
                 if mine:
                     capture_signed_in(page, "own_playlist", f"https://www.youtube.com/playlist?list={mine[0]}")
+                    check_playlist_panel(ctx, mine[0])
                 # Someone else's list in the new layout: the tools must stay away.
                 capture_signed_in(page, "new_layout_public", f"https://www.youtube.com/playlist?list={NEW_LAYOUT_LIST}")
                 check_new_layout(ctx)
@@ -340,6 +391,9 @@ def main():
 
     # Short summary for the terminal.
     for pg in report["pages"]:
+        if "steps" in pg:
+            print(f"{pg['page']}: {'OK' if pg['ok'] else 'FAILED'} {pg['steps']}")
+            continue
         if "counts" in pg:  # signed-in pages
             extra = {k: v for k, v in pg.items() if k.startswith(("after_", "bin_"))}
             print(f"{pg['page']}: {pg['counts']} {extra or ''}")

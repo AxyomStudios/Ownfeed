@@ -6,6 +6,7 @@ const OWNFEED_DEFAULTS = Object.freeze({
   hideReplays: false,
   hideRecommended: true,
   quickWatchLater: true,
+  keepPanel: true,
   bulkRemove: true,
   lockOrder: true,
   binButton: true,

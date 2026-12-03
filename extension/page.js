@@ -1,5 +1,6 @@
-// Ownfeed: quick Watch Later button, plus bulk removal, bin buttons and an
-// order lock on Watch Later and on your own playlists.
+// Ownfeed: quick Watch Later button; bulk removal, bin buttons and an order
+// lock on Watch Later and on your own playlists; and a playlist panel that
+// stays open or closed as you left it.
 // Runs in YouTube's own page world so it can use YouTube's signed-in API
 // (the same requests YouTube's own "Save to Watch later" menu makes).
 (() => {
@@ -885,6 +886,79 @@
     if (root.hasAttribute('data-ownfeed-listcontext') !== editable) root.toggleAttribute('data-ownfeed-listcontext', editable);
   }
 
+  // ---------- Keep the playlist panel open or closed ----------
+  // YouTube collapses the playlist panel beside the video when you go
+  // fullscreen, and leaves it collapsed when you come back. Ownfeed remembers
+  // whether you last opened or closed it yourself (a click or key press on
+  // the panel's header just before it changed), and puts it back whenever
+  // YouTube changes it on its own, and on every new video.
+
+  const PANEL_SEL = 'ytd-watch-flexy ytd-playlist-panel-renderer[collapsible]';
+  const PANEL_KEY = 'ownfeed:playlistPanelCollapsed';
+  const USER_WINDOW_MS = 1500; // a change this soon after your click is yours
+  let lastPanelInput = 0;
+  let panelRestores = []; // recent restore times, to never fight YouTube in a loop
+  const watchedPanels = new WeakSet();
+
+  function wantCollapsed() {
+    try {
+      return localStorage.getItem(PANEL_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function rememberCollapsed(collapsed) {
+    try {
+      localStorage.setItem(PANEL_KEY, collapsed ? '1' : '0');
+    } catch {}
+  }
+
+  function onPanelInput(e) {
+    if (!e.isTrusted || !(e.target instanceof Element)) return;
+    if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.target.closest('ytd-playlist-panel-renderer #header-contents, ytd-playlist-panel-renderer .header')) {
+      lastPanelInput = Date.now();
+    }
+  }
+
+  function restorePanel(panel) {
+    if (!setting('keeppanel') || document.fullscreenElement || !panel.isConnected) return;
+    const want = wantCollapsed();
+    if (panel.hasAttribute('collapsed') === want) return;
+    const now = Date.now();
+    panelRestores = panelRestores.filter((t) => now - t < 10000);
+    if (panelRestores.length >= 5) return; // YouTube keeps changing it: let it be
+    panelRestores.push(now);
+    panel.collapsed = want; // YouTube's own property; its toggle button does the same
+  }
+
+  function onPanelChange(records) {
+    for (const { target: panel } of records) {
+      if (Date.now() - lastPanelInput < USER_WINDOW_MS) {
+        rememberCollapsed(panel.hasAttribute('collapsed'));
+      } else {
+        restorePanel(panel);
+      }
+    }
+  }
+  const panelObserver = new MutationObserver(onPanelChange);
+
+  function syncPanels() {
+    if (location.pathname !== '/watch') return;
+    for (const panel of document.querySelectorAll(PANEL_SEL)) {
+      if (watchedPanels.has(panel)) continue;
+      watchedPanels.add(panel);
+      panelObserver.observe(panel, { attributes: true, attributeFilter: ['collapsed'] });
+      restorePanel(panel);
+    }
+  }
+
+  function restoreAllPanels() {
+    panelRestores = [];
+    for (const panel of document.querySelectorAll(PANEL_SEL)) restorePanel(panel);
+  }
+
   // ---------- Startup ----------
 
   function start() {
@@ -909,6 +983,12 @@
     }
     for (const type of ['mousemove', 'pointermove', 'touchmove']) window.addEventListener(type, onPressMove, true);
     window.addEventListener('dragstart', onDragStart, true);
+    window.addEventListener('click', onPanelInput, true);
+    window.addEventListener('keydown', onPanelInput, true);
+    // Leaving fullscreen: put the panel back once YouTube has finished its own changes.
+    document.addEventListener('fullscreenchange', () => {
+      if (!document.fullscreenElement) setTimeout(restoreAllPanels, 300);
+    });
 
     let queued = false;
     const queueSync = () => {
@@ -919,12 +999,15 @@
         updateContext();
         syncRows();
         syncBins();
+        syncPanels();
       });
     };
     new MutationObserver(queueSync).observe(document.body, { childList: true, subtree: true });
     // Pick up settings changes made in the popup.
     new MutationObserver(queueSync).observe(root, { attributes: true });
     document.addEventListener('yt-navigate-finish', () => {
+      panelRestores = [];
+      setTimeout(restoreAllPanels, 300); // a new video in the same playlist reuses the panel
       selected.clear();
       lastClickedIndex = -1;
       queueSync();
