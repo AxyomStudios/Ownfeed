@@ -1,0 +1,98 @@
+name: PR checks
+
+# Runs on every pull request to main:
+#   lint   ESLint (eslint.config.mjs)
+#   checks tools/check_extension.py: manifest, referenced files, store limits,
+#          version and CHANGELOG (compared with main)
+#   build  a test build of the extension as a downloadable artifact, named
+#          "Ownfeed DEV" so it's easy to tell apart from the store version,
+#          linked from a comment on the PR.
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-fund --no-audit
+      - run: npx eslint . --max-warnings 0
+
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # compare with main
+      - run: python3 tools/check_extension.py --base origin/${{ github.base_ref }}
+
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write # the test-build comment
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Make the DEV build
+        id: build
+        run: |
+          SHORT=$(echo "${{ github.event.pull_request.head.sha }}" | cut -c1-7)
+          VERSION=$(jq -r .version extension/manifest.json)
+          cp -r extension ownfeed-dev
+          jq --arg vn "$VERSION PR #${{ github.event.pull_request.number }} ($SHORT)" \
+            '.name = "Ownfeed DEV" | .short_name = "Ownfeed DEV" | .version_name = $vn' \
+            extension/manifest.json > ownfeed-dev/manifest.json
+          echo "label=$VERSION PR #${{ github.event.pull_request.number }} ($SHORT)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the DEV build
+        id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: ownfeed-dev-pr${{ github.event.pull_request.number }}
+          path: ownfeed-dev/
+          retention-days: 14
+
+      - name: Comment with the download link
+        # Pull requests from forks get a read-only token; skip the comment there.
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          URL: ${{ steps.upload.outputs.artifact-url }}
+          LABEL: ${{ steps.build.outputs.label }}
+        run: |
+          MARKER="<!-- ownfeed-dev-build -->"
+          cat > body.md <<EOF
+          $MARKER
+          ### 🧪 Test build: Ownfeed DEV $LABEL
+
+          **[Download the test build]($URL)** (zip, kept for 14 days)
+
+          To try it:
+          1. Unzip it into your test folder (e.g. \`Ownfeed DEV\`), replacing what's there.
+          2. On \`chrome://extensions\` turn off the store version of Ownfeed. The first time only, click **Load unpacked** and pick the test folder.
+          3. Click the ↻ reload arrow on **Ownfeed DEV** and refresh YouTube.
+
+          The popup footer shows \`$LABEL\`, so you can check which build is loaded.
+          EOF
+          ID=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.body | startswith(\"$MARKER\")) | .id" | head -1)
+          if [ -n "$ID" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$ID" -F body=@body.md > /dev/null
+          else
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file body.md
+          fi

@@ -12,4 +12,6 @@ for (const box of boxes) {
   });
 }
 
-document.getElementById('version').textContent = 'v' + chrome.runtime.getManifest().version;
+// version_name is set on test builds, e.g. "1.2.3 PR #4 (abc1234)".
+const manifest = chrome.runtime.getManifest();
+document.getElementById('version').textContent = 'v' + (manifest.version_name || manifest.version);

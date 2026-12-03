@@ -1,0 +1,13 @@
+{
+  "name": "ownfeed",
+  "private": true,
+  "description": "Development tooling only (linting). The extension itself has no build step or dependencies.",
+  "scripts": {
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0"
+  }
+}

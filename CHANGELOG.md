@@ -2,6 +2,14 @@
 
 All notable changes to Ownfeed are listed here. Each version's section becomes the notes for its GitHub release.
 
+## [1.2.3] - 2026-12-03
+
+### Fixed
+- The Watch later button no longer sits on top of YouTube's "New" badge (top-left on some thumbnails): the badge fades out while you hover, and comes back afterwards.
+
+### Under the hood
+- Test builds from pull requests show their build label (version, PR number and commit) in the popup footer.
+
 ## [1.2.2] - 2026-12-03
 
 ### Changed
