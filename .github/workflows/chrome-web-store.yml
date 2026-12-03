@@ -1,0 +1,165 @@
+name: Publish to Chrome Web Store
+
+# Manual "button": Actions → Publish to Chrome Web Store → Run workflow.
+# Uploads a released version (default: the latest GitHub release) to the
+# Chrome Web Store and submits it for review, using the V2 API with a Google
+# Cloud service account.
+#
+# Repository settings (Settings → Secrets and variables → Actions):
+#   secret   CWS_SERVICE_ACCOUNT_KEY  the service account's JSON key (whole file)
+#   variable CWS_PUBLISHER_ID         Developer Dashboard → Publisher → Settings
+#   variable CWS_ITEM_ID              the extension's 32-letter ID
+#
+# The store package is zipped from the release tag with manifest.json at the
+# root (the GitHub release zip has an ownfeed/ folder for Load unpacked).
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to publish, e.g. 1.2.2 (empty = latest GitHub release)
+        required: false
+        default: ''
+      publish_type:
+        description: Go live as soon as review passes, or wait in the dashboard for you to publish
+        type: choice
+        options:
+          - DEFAULT_PUBLISH
+          - STAGED_PUBLISH
+        default: DEFAULT_PUBLISH
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chrome-web-store
+  cancel-in-progress: false
+
+env:
+  API: https://chromewebstore.googleapis.com
+  ITEM: publishers/${{ vars.CWS_PUBLISHER_ID }}/items/${{ vars.CWS_ITEM_ID }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check settings
+        env:
+          KEY: ${{ secrets.CWS_SERVICE_ACCOUNT_KEY }}
+        run: |
+          MISSING=""
+          [ -n "$KEY" ] || MISSING="$MISSING secret:CWS_SERVICE_ACCOUNT_KEY"
+          [ -n "${{ vars.CWS_PUBLISHER_ID }}" ] || MISSING="$MISSING variable:CWS_PUBLISHER_ID"
+          [ -n "${{ vars.CWS_ITEM_ID }}" ] || MISSING="$MISSING variable:CWS_ITEM_ID"
+          if [ -n "$MISSING" ]; then
+            echo "::error::Missing repository settings:$MISSING"
+            exit 1
+          fi
+
+      - name: Pick version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT: ${{ inputs.version }}
+        run: |
+          if [ -n "$INPUT" ]; then
+            TAG="v${INPUT#v}"
+          else
+            TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)
+          fi
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::No GitHub release $TAG. Bump the manifest version and let the Release workflow create it first."
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.version.outputs.tag }}
+
+      - name: Package for the store
+        run: |
+          VERSION=$(jq -r .version extension/manifest.json)
+          if [ "$VERSION" != "${{ steps.version.outputs.version }}" ]; then
+            echo "::error::manifest.json at ${{ steps.version.outputs.tag }} says $VERSION"
+            exit 1
+          fi
+          cd extension
+          zip -r -X ../ownfeed-store.zip . -x '*.DS_Store'
+
+      - name: Get access token
+        id: auth
+        env:
+          KEY: ${{ secrets.CWS_SERVICE_ACCOUNT_KEY }}
+        run: |
+          pip install --quiet google-auth requests
+          TOKEN=$(python3 - <<'EOF'
+          import json, os
+          from google.oauth2 import service_account
+          from google.auth.transport.requests import Request
+          creds = service_account.Credentials.from_service_account_info(
+              json.loads(os.environ["KEY"]),
+              scopes=["https://www.googleapis.com/auth/chromewebstore"])
+          creds.refresh(Request())
+          print(creds.token)
+          EOF
+          )
+          echo "::add-mask::$TOKEN"
+          echo "token=$TOKEN" >> "$GITHUB_OUTPUT"
+
+      - name: Check what the store has
+        env:
+          TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          curl -sS --fail-with-body -H "Authorization: Bearer $TOKEN" \
+            "$API/v2/$ITEM:fetchStatus" > status.json || { cat status.json; exit 1; }
+          jq . status.json
+          PUBLISHED=$(jq -r '[.publishedItemRevisionStatus.distributionChannels[]?.crxVersion] | first // "none"' status.json)
+          SUBMITTED=$(jq -r '.submittedItemRevisionStatus.state // "none"' status.json)
+          echo "Store: published $PUBLISHED, pending submission: $SUBMITTED"
+          if [ "$PUBLISHED" = "${{ steps.version.outputs.version }}" ]; then
+            echo "::error::v${{ steps.version.outputs.version }} is already live on the store."
+            exit 1
+          fi
+          if [ "$SUBMITTED" = "PENDING_REVIEW" ]; then
+            echo "::warning::Another version is still in review; this upload replaces that submission."
+          fi
+
+      - name: Upload
+        env:
+          TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          curl -sS --fail-with-body -H "Authorization: Bearer $TOKEN" -X POST \
+            -T ownfeed-store.zip "$API/upload/v2/$ITEM:upload" > upload.json || { cat upload.json; exit 1; }
+          jq . upload.json
+          STATE=$(jq -r .uploadState upload.json)
+          for i in $(seq 1 30); do
+            [ "$STATE" = "IN_PROGRESS" ] || [ "$STATE" = "UPLOAD_IN_PROGRESS" ] || break
+            sleep 10
+            STATE=$(curl -sS -H "Authorization: Bearer $TOKEN" "$API/v2/$ITEM:fetchStatus" | jq -r .lastAsyncUploadState)
+            echo "Upload state: $STATE"
+          done
+          if [ "$STATE" != "SUCCEEDED" ]; then
+            echo "::error::Upload ended as $STATE"
+            exit 1
+          fi
+
+      - name: Submit for review
+        env:
+          TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          curl -sS --fail-with-body -H "Authorization: Bearer $TOKEN" -X POST \
+            -H "Content-Type: application/json" \
+            -d '{"publishType": "${{ inputs.publish_type }}"}' \
+            "$API/v2/$ITEM:publish" > publish.json || { cat publish.json; exit 1; }
+          jq . publish.json
+          STATE=$(jq -r .state publish.json)
+          {
+            echo "## Ownfeed v${{ steps.version.outputs.version }} → Chrome Web Store"
+            echo
+            echo "State: **$STATE** (${{ inputs.publish_type }})"
+            jq -r '.warningInfo.warnings[]? | "- ⚠️ \(.reason): \(.description)"' publish.json
+            echo
+            echo "Review usually takes from a few hours to a few days. Track it in the [Developer Dashboard](https://chrome.google.com/webstore/devconsole)."
+          } >> "$GITHUB_STEP_SUMMARY"

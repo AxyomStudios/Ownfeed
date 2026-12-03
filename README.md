@@ -61,6 +61,8 @@ The extension lives in [`extension/`](extension). Load that folder with **Load u
 
 **Releasing:** bump `version` in `extension/manifest.json`, add a matching section to [CHANGELOG.md](CHANGELOG.md), and push to `main`. A GitHub Action packages the extension and publishes the release automatically.
 
+**Chrome Web Store:** once the release exists, open **Actions → Publish to Chrome Web Store → Run workflow**. It uploads that version and submits it for review (leave the version empty for the latest release). It needs the `CWS_SERVICE_ACCOUNT_KEY` secret and the `CWS_PUBLISHER_ID` and `CWS_ITEM_ID` variables, which are described at the top of [the workflow](.github/workflows/chrome-web-store.yml).
+
 ## License
 
 [MIT](LICENSE) © AxyomStudios
