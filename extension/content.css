@@ -80,7 +80,7 @@ html[data-ownfeed-quickwatchlater] .ownfeed-host:hover [data-ownfeed-covered] { 
 }
 .ownfeed-toast.ownfeed-show { opacity: 1; transform: none; }
 
-/* ---------- Watch Later bulk removal ---------- */
+/* ---------- Bulk removal (Watch Later and your playlists) ---------- */
 
 .ownfeed-check {
   position: relative;
@@ -194,7 +194,7 @@ html[data-ownfeed-silent] ytd-popup-container > *:not(tp-yt-paper-toast):not(yt-
   opacity: 0 !important;
 }
 
-/* ---------- Bin button on Watch Later items ---------- */
+/* ---------- Bin button on list items ---------- */
 
 .ownfeed-bin {
   display: flex;
@@ -222,12 +222,12 @@ ytd-playlist-panel-video-renderer:hover .ownfeed-bin,
 ytd-playlist-panel-video-renderer .ownfeed-bin:focus-visible { opacity: 1; }
 html:not([data-ownfeed-binbutton]) .ownfeed-bin { display: none !important; }
 
-/* ---------- Lock Watch Later order: hide the drag handles ---------- */
+/* ---------- Lock the order (Watch Later and your playlists): hide the drag handles ---------- */
 
-html[data-ownfeed-lockorder][data-ownfeed-wlcontext] ytd-playlist-video-renderer #reorder,
-html[data-ownfeed-lockorder][data-ownfeed-wlcontext] ytd-playlist-panel-video-renderer #reorder,
-html[data-ownfeed-lockorder][data-ownfeed-wlcontext] ytd-playlist-video-renderer [class*="drag-handle"],
-html[data-ownfeed-lockorder][data-ownfeed-wlcontext] ytd-playlist-panel-video-renderer [class*="drag-handle"] {
+html[data-ownfeed-lockorder][data-ownfeed-listcontext] ytd-playlist-video-renderer #reorder,
+html[data-ownfeed-lockorder][data-ownfeed-listcontext] ytd-playlist-panel-video-renderer #reorder,
+html[data-ownfeed-lockorder][data-ownfeed-listcontext] ytd-playlist-video-renderer [class*="drag-handle"],
+html[data-ownfeed-lockorder][data-ownfeed-listcontext] ytd-playlist-panel-video-renderer [class*="drag-handle"] {
   visibility: hidden !important;
   pointer-events: none !important;
 }
