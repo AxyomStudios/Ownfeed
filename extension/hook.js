@@ -2,10 +2,28 @@
 // requests YouTube itself makes to its API and keeps a copy of the sign-in
 // headers, so page.js can send its Watch Later requests exactly the way
 // YouTube does (no guessing at Google's current signature format).
+// It also keeps the last few page-data responses (the browse endpoint): rows
+// in YouTube's new list layout don't expose their data on the element, so
+// page.js looks it up there.
 (() => {
   'use strict';
   const WANTED = ['authorization', 'x-goog-authuser', 'x-goog-pageid', 'x-goog-visitor-id', 'x-youtube-bootstrap-logged-in'];
-  const store = (window.__ownfeedCaptured = window.__ownfeedCaptured || { headers: {}, at: 0 });
+  const store = (window.__ownfeedCaptured = window.__ownfeedCaptured || { headers: {}, at: 0, responses: [] });
+  const KEEP_RESPONSES = 10;
+
+  function isBrowse(url) {
+    try {
+      return new URL(String(url), location.origin).pathname === '/youtubei/v1/browse';
+    } catch {
+      return false;
+    }
+  }
+
+  function keepResponse(json) {
+    if (!json || typeof json !== 'object') return;
+    store.responses.push(json);
+    if (store.responses.length > KEEP_RESPONSES) store.responses.shift();
+  }
 
   function isApi(url) {
     try {
@@ -42,7 +60,16 @@
         if (init && init.headers) rememberAll(init.headers);
       }
     } catch {}
-    return origFetch.apply(this, arguments);
+    const result = origFetch.apply(this, arguments);
+    try {
+      const url = input && typeof input === 'object' && 'url' in input ? input.url : input;
+      if (isBrowse(url) && !(init && init.__ownfeed)) {
+        // Registered before YouTube's own handler, so the clone is taken
+        // before YouTube reads the body.
+        result.then((r) => r.clone().json()).then(keepResponse, () => {});
+      }
+    } catch {}
+    return result;
   };
 
   const origOpen = XMLHttpRequest.prototype.open;

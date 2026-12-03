@@ -2,6 +2,14 @@
 
 All notable changes to Ownfeed are listed here. Each version's section becomes the notes for its GitHub release.
 
+## [1.3.1] - 2026-12-03
+
+### Added
+- Ready for YouTube's new list layout. YouTube already shows other people's playlists with a new kind of row, and Watch Later and your own playlists are expected to follow. When they do, the tickboxes, Select watched, bin buttons and order lock keep working instead of quietly disappearing.
+
+### Fixed
+- In YouTube's light theme, the bin buttons were almost invisible, and ticked boxes and selected rows barely showed. YouTube had renamed its theme colours; Ownfeed now uses the new names, so these follow the light and dark themes again.
+
 ## [1.3.0] - 2026-12-03
 
 ### Added

@@ -317,35 +317,99 @@
 
   const listParam = () => new URLSearchParams(location.search).get('list');
   const isWatchLaterPage = () => location.pathname === '/playlist' && listParam() === 'WL';
-  const LIST_ITEM_SEL = 'ytd-playlist-video-renderer, ytd-playlist-panel-video-renderer';
+  // Rows on a playlist page: classic, and YouTube's new layout (lockups).
+  const PAGE_ROW_SEL = 'ytd-playlist-video-renderer, yt-lockup-view-model';
+  const LOCKUP_ROW_SEL = 'ytd-browse[page-subtype="playlist"] yt-lockup-view-model';
+  const LIST_ITEM_SEL = `ytd-playlist-video-renderer, ytd-playlist-panel-video-renderer, ${LOCKUP_ROW_SEL}`;
   // Never edited: Liked videos / Liked music (removing a video there unlikes it).
   const SKIP_LISTS = new Set(['LL', 'LM']);
 
+  // Rows in YouTube's new layout (yt-lockup-view-model) don't expose their
+  // data on the element, so it's looked up in the JSON YouTube loaded: the
+  // page's initial data and the responses hook.js kept. Keyed by playlist and
+  // video, so the same video in another list can't be mistaken for this one.
+  const lockups = new Map(); // "listId|videoId" -> lockupViewModel
+  const indexedSources = new WeakSet();
+
+  function lockupListId(vm) {
+    try {
+      const own = vm.rendererContext.commandContext.onTap.innertubeCommand.watchEndpoint.playlistId;
+      if (own) return own;
+    } catch {}
+    const stack = [vm];
+    for (let n = 0; stack.length && n < 2000; n++) {
+      const node = stack.pop();
+      if (!node || typeof node !== 'object') continue;
+      if (node.watchEndpoint && node.watchEndpoint.playlistId) return node.watchEndpoint.playlistId;
+      for (const value of Object.values(node)) if (value && typeof value === 'object') stack.push(value);
+    }
+    return '';
+  }
+
+  function indexLockups(json) {
+    const stack = [json];
+    while (stack.length) {
+      const node = stack.pop();
+      if (!node || typeof node !== 'object') continue;
+      const vm = node.lockupViewModel;
+      if (vm && typeof vm === 'object' && vm.contentId) {
+        lockups.set(`${lockupListId(vm)}|${vm.contentId}`, vm);
+        continue;
+      }
+      for (const value of Object.values(node)) if (value && typeof value === 'object') stack.push(value);
+    }
+  }
+
+  function lockupData(row) {
+    const key = `${listParam() || ''}|${rowVideoId(row)}`;
+    if (!lockups.has(key)) {
+      const captured = window.__ownfeedCaptured;
+      for (const src of [window.ytInitialData, ...((captured && captured.responses) || [])]) {
+        if (src && typeof src === 'object' && !indexedSources.has(src)) {
+          indexedSources.add(src);
+          indexLockups(src);
+        }
+      }
+    }
+    return lockups.get(key) || null;
+  }
+
   function rowData(row) {
+    if (row.matches('yt-lockup-view-model')) return lockupData(row);
     return row.data || (row.__data && row.__data.data) || (row.polymerController && row.polymerController.data) || null;
   }
 
   // On a playlist you can edit, YouTube puts its own "Remove from <playlist>"
   // action (a playlistEditEndpoint) in every row's data. Finding it is how
   // Ownfeed tells your playlists from other people's, which stay untouched.
-  function findRemoveAction(data, depth = 0) {
-    if (!data || typeof data !== 'object' || depth > 12) return null;
+  // Only an action for `listId` counts: rows in the new layout also carry
+  // YouTube's "Save to Watch later" toggle, whose undo is a remove action
+  // for Watch Later, on every list.
+  function findRemoveAction(data, listId, depth = 0) {
+    if (!data || typeof data !== 'object' || depth > 30) return null;
     const ep = data.playlistEditEndpoint;
     const action = ep && Array.isArray(ep.actions) && ep.actions.find((a) => /^ACTION_REMOVE_VIDEO/.test(a.action));
-    if (action) return { playlistId: ep.playlistId || null, setVideoId: action.setVideoId || null };
+    if (action && (!ep.playlistId || ep.playlistId === listId)) {
+      return { playlistId: ep.playlistId || null, setVideoId: action.setVideoId || null };
+    }
     for (const value of Array.isArray(data) ? data : Object.values(data)) {
-      const hit = findRemoveAction(value, depth + 1);
+      const hit = findRemoveAction(value, listId, depth + 1);
       if (hit) return hit;
     }
     return null;
   }
 
-  const removeInfoCache = new WeakMap(); // row data -> remove action (rows get reused)
+  const removeInfoCache = new WeakMap(); // row data -> { listId, info } (rows get reused)
   function itemRemoveInfo(item) {
     const data = rowData(item);
     if (!data) return null;
-    if (!removeInfoCache.has(data)) removeInfoCache.set(data, findRemoveAction(data));
-    return removeInfoCache.get(data);
+    const list = listParam();
+    let hit = removeInfoCache.get(data);
+    if (!hit || hit.listId !== list) {
+      hit = { listId: list, info: findRemoveAction(data, list) };
+      removeInfoCache.set(data, hit);
+    }
+    return hit.info;
   }
 
   // The playlist this list item belongs to, if Ownfeed may edit it: Watch
@@ -359,8 +423,7 @@
     if (!list || SKIP_LISTS.has(list)) return null;
     if (list === 'WL') return 'WL';
     if (!setting('ownplaylists')) return null;
-    const info = itemRemoveInfo(item);
-    return info && (!info.playlistId || info.playlistId === list) ? list : null;
+    return itemRemoveInfo(item) ? list : null;
   }
 
   const listName = (listId) => (listId === 'WL' ? 'Watch later' : 'this playlist');
@@ -517,12 +580,17 @@
   function listRows() {
     const page = document.querySelector('ytd-browse[page-subtype="playlist"]:not([hidden])');
     if (!page) return [];
-    return Array.from(page.querySelectorAll('ytd-playlist-video-renderer:not([data-ownfeed-removed])'));
+    return Array.from(page.querySelectorAll(PAGE_ROW_SEL)).filter((row) => !row.hasAttribute('data-ownfeed-removed'));
   }
 
   function rowVideoId(row) {
     const link = row.querySelector('a#thumbnail[href], a#video-title[href], a[href*="/watch?v="]');
-    return videoIdFromHref(link && link.getAttribute('href'));
+    const id = videoIdFromHref(link && link.getAttribute('href'));
+    if (id) return id;
+    // New layout: the video id is also in the row's class (content-id-…).
+    const host = row.querySelector('[class*="content-id-"]');
+    const m = host && /\bcontent-id-([\w-]{6,})/.exec(host.className);
+    return m ? m[1] : null;
   }
 
   function rowProgress(row) {
@@ -576,8 +644,8 @@
       if (!id) continue;
       present.add(id);
       row.dataset.ownfeedId = id;
-      const data = rowData(row);
-      if (data && data.setVideoId) setVideoIds.set(id, data.setVideoId);
+      const setVideoId = itemSetVideoId(row);
+      if (setVideoId) setVideoIds.set(id, setVideoId);
 
       let check = row.querySelector(':scope > .ownfeed-check');
       if (!check) {
@@ -600,7 +668,7 @@
   function onCheckClick(e) {
     e.preventDefault();
     e.stopPropagation();
-    const row = e.currentTarget.closest('ytd-playlist-video-renderer');
+    const row = e.currentTarget.closest('[data-ownfeed-id]');
     const rows = listRows();
     const index = rows.indexOf(row);
     const id = row && row.dataset.ownfeedId;
@@ -658,7 +726,7 @@
 
   function markRemoved(id) {
     selected.delete(id);
-    for (const row of document.querySelectorAll(`ytd-playlist-video-renderer[data-ownfeed-id="${CSS.escape(id)}"]`)) {
+    for (const row of document.querySelectorAll(`[data-ownfeed-id="${CSS.escape(id)}"]`)) {
       row.setAttribute('data-ownfeed-removed', '');
     }
   }
@@ -697,7 +765,7 @@
       for (; i < ids.length; i++) {
         const id = ids[i];
         progress();
-        const row = document.querySelector(`ytd-playlist-video-renderer[data-ownfeed-id="${CSS.escape(id)}"]:not([data-ownfeed-removed])`);
+        const row = document.querySelector(`[data-ownfeed-id="${CSS.escape(id)}"]:not([data-ownfeed-removed])`);
         await viaMenu(row, RE_REMOVE_ITEM);
         markRemoved(id);
         done++;
@@ -730,7 +798,8 @@
         if (stale) stale.remove();
         continue;
       }
-      const menu = item.querySelector('ytd-menu-renderer#menu, #menu');
+      // Classic rows: YouTube's ⋮ menu. New layout: its menu button's wrapper.
+      const menu = item.querySelector('ytd-menu-renderer#menu, #menu, .ytLockupMetadataViewModelMenuButton');
       const already = menu ? menu.previousElementSibling : item.querySelector(':scope > .ownfeed-bin');
       if (already && already.classList.contains('ownfeed-bin')) continue;
       const label = `Remove from ${listName(listId)}`;
@@ -809,9 +878,9 @@
 
   function updateContext() {
     // On an editable list (Watch Later or yours): CSS hides the drag handles.
-    const first = document.querySelector(location.pathname === '/watch'
-      ? 'ytd-playlist-panel-video-renderer'
-      : 'ytd-browse[page-subtype="playlist"]:not([hidden]) ytd-playlist-video-renderer');
+    const first = location.pathname === '/watch'
+      ? document.querySelector('ytd-playlist-panel-video-renderer')
+      : listRows()[0];
     const editable = !!editableListId(first);
     if (root.hasAttribute('data-ownfeed-listcontext') !== editable) root.toggleAttribute('data-ownfeed-listcontext', editable);
   }
