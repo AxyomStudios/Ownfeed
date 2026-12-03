@@ -35,6 +35,9 @@ Hover any video thumbnail and a **Watch later** button appears in its top-left c
 
 These work on Watch Later and on playlists you own. Other people's playlists, Mixes and Liked videos are left alone.
 
+### A playlist panel that stays how you left it
+YouTube collapses the playlist panel beside the video whenever you go fullscreen. Ownfeed remembers whether you last opened or closed it, and keeps it that way: after fullscreen, and on every next video.
+
 Every feature can be switched on or off from the toolbar icon, and changes apply instantly.
 
 ## Install
@@ -66,7 +69,7 @@ The extension lives in [`extension/`](extension) and has no build step: load tha
 - **checks:** [tools/check_extension.py](tools/check_extension.py) checks the manifest, every file it references, the Chrome Web Store limits, and that a version bump comes with a CHANGELOG section. Locally: `python3 tools/check_extension.py --base origin/main`.
 - **build:** a test build named **Ownfeed DEV**, linked from a comment on the PR. Unzip it into a test folder, load it once with **Load unpacked** (with the store version turned off), and after that just replace the folder's contents and click reload. The popup footer shows which PR and commit it was built from.
 
-**Testing against real YouTube:** `tools/preview.sh ["search query"]` loads the extension into Chromium (in Docker), opens a search page and a watch page, hovers thumbnails and inline previews, and writes screenshots plus `report.json` to `preview-out/`. It runs signed out, so it covers placement and appearance, not saving to Watch Later.
+**Testing against real YouTube:** `tools/preview.sh ["search query"]` loads the extension into Chromium (in Docker), opens a search page and a watch page, hovers thumbnails and inline previews, and writes screenshots plus `report.json` to `preview-out/`. Signed out, it covers placement and appearance. To test signed in, sign a separate test Google account in once with `tools/login.sh` (a browser you open from your LAN, through noVNC; `tools/login.sh stop` when done). The profile is kept outside the repo, and from then on `preview.sh` also checks the subscriptions feed, Watch Later, your own playlist, the playlist panel and the list tools in YouTube's new layout. `OWNFEED_SETTINGS=all` turns every option on.
 
 **Releasing:** bump `version` in `extension/manifest.json` and add a matching section to [CHANGELOG.md](CHANGELOG.md) in the PR. Merging it publishes the GitHub release automatically.
 
