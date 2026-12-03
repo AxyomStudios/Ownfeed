@@ -83,23 +83,68 @@ html[data-ownfeed-quickwatchlater] .ownfeed-host:hover [data-ownfeed-covered] { 
 /* ---------- Watch Later bulk removal ---------- */
 
 .ownfeed-check {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 36px;
+  width: 40px;
   cursor: pointer;
 }
+/* Round hover highlight behind the box, like YouTube's own buttons. */
+.ownfeed-check::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--yt-spec-10-percent-layer, rgba(255, 255, 255, 0.1));
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  transition: opacity 0.12s;
+  pointer-events: none;
+}
+.ownfeed-check:hover::before { opacity: 1; }
+/* YouTube-style tickbox; colours follow YouTube's light/dark theme. */
 .ownfeed-check input {
-  width: 18px;
-  height: 18px;
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  display: grid;
+  place-content: center;
+  width: 20px;
+  height: 20px;
   margin: 0;
+  border: 2px solid var(--yt-spec-text-secondary, #aaa);
+  border-radius: 4px;
+  background: transparent;
   cursor: pointer;
-  accent-color: #065fd4;
+  transition: background-color 0.12s, border-color 0.12s;
+}
+.ownfeed-check:hover input:not(:checked) { border-color: var(--yt-spec-text-primary, #f1f1f1); }
+.ownfeed-check input::after {
+  content: "";
+  width: 5px;
+  height: 10px;
+  border: solid var(--yt-spec-base-background, #0f0f0f);
+  border-width: 0 2.5px 2.5px 0;
+  transform: translateY(-1px) rotate(45deg) scale(0);
+  transition: transform 0.12s;
+}
+.ownfeed-check input:checked {
+  border-color: var(--yt-spec-text-primary, #f1f1f1);
+  background: var(--yt-spec-text-primary, #f1f1f1);
+}
+.ownfeed-check input:checked::after { transform: translateY(-1px) rotate(45deg) scale(1); }
+.ownfeed-check input:focus-visible {
+  outline: 2px solid var(--yt-spec-call-to-action, #3ea6ff);
+  outline-offset: 2px;
 }
 ytd-playlist-video-renderer[data-ownfeed-selected] {
-  background: rgba(6, 95, 212, 0.15) !important;
-  border-radius: 8px;
+  background: var(--yt-spec-10-percent-layer, rgba(255, 255, 255, 0.1)) !important;
+  border-radius: 12px;
 }
 ytd-playlist-video-renderer[data-ownfeed-removed],
 ytd-playlist-panel-video-renderer[data-ownfeed-removed] { display: none !important; }
